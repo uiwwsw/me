@@ -40,7 +40,7 @@ Runtime optimization keeps the same visual quality: star projection is skipped b
 
 `npm run prepare-content` generates a metadata-only `src/data/velog-index.json` and content-addressed `public/data/articles/*.json` bodies. Dev, test and build run it automatically. Generated files are ignored; source content and the stable registry are tracked. The reader fetches a body only when selected, cancels stale requests, offers retry on failure, and retains at most 12 bodies in memory. New or uncached bodies require a network connection; an external Velog link remains available on errors.
 
-The scraper's `scripts/lib/article-content.js` uses Marked and Cheerio at build time to extract ordered text, code and image blocks. It does not truncate reading paragraphs, remove image-only posts, or publish raw HTML. Image blocks retain HTTPS `src` and `alt`; no credential-bearing or executable URLs are accepted. `contentVersion` invalidates older lossy extraction caches before using conditional HTTP requests. An archive containing only photos is valid; the legacy word-cloud file may then be empty. See [photo-post QA](design/photo-posts-qa.md).
+The scraper's `scripts/lib/article-content.js` uses Marked and Cheerio at build time to extract ordered text, code and image blocks. It does not truncate reading paragraphs, remove image-only posts, or publish raw HTML. Image blocks retain HTTPS `src` and `alt`; no credential-bearing or executable URLs are accepted. `contentVersion` invalidates older lossy extraction caches before reusing parsed blocks. An archive containing only photos is valid; the legacy word-cloud file may then be empty. See [photo-post QA](design/photo-posts-qa.md).
 
 Planet texture sources and attribution are documented in `public/textures/README.md` and the site's About panel. Shading references the [Three.js Earth example](https://threejs.org/examples/webgpu_tsl_earth.html), implemented in GLSL for the existing WebGL stack. No game assets are used. Distances and star positions are artistic rather than astronomical.
 
@@ -86,19 +86,12 @@ npm run preview
 
 ## Deployment
 
-GitHub Pages deployment is automated through `.github/workflows/deploy.yml`:
+The Pages workflow (`.github/workflows/deploy.yml`) restores the newest available archive from the Actions cache, tests and builds the site, and publishes the generated `dist` artifact. It runs on workflow dispatch. Without a cache entry it uses the checked-in archive.
 
-- Every push to `main` (or a manual workflow dispatch) installs dependencies, runs `npm run build`, and uploads the generated `dist` folder as a Pages artifact.
-- The artifact is published to the GitHub Pages environment so the site stays in sync with the latest code without committing build outputs manually.
-- Because CI rebuilds and deploys automatically, the generated `dist` directory is ignored in Git and does not need to be checked in.
+The weekly refresh (`.github/workflows/monthly-update.yml`) is scheduled for Mondays at 09:17 KST.
 
-Weekly content refresh is handled separately by `.github/workflows/monthly-update.yml`:
-
-- Every Monday at 9:17 AM KST, the workflow refreshes Velog data, builds the site, commits refreshed JSON only when content changed, and deploys the updated Pages artifact in the same run.
-- Running refresh and deployment in one workflow avoids a stale-data race between scheduled content updates and the Pages deploy job.
-- Pagination continues to an empty page, without the old 1,000-post cutoff. Invalid responses, repeated/cyclic cursors and failed extraction abort before replacing archive content. Unchanged posts reuse parsed content; HTTP validators avoid downloading unchanged bodies when Velog supplies and honors them, with a source hash as the fallback. This still checks all post URLs—there is no assumed reliable update timestamp.
-- The refresh commits `sky-registry.json` together with the archive and runs the same tests before deploying.
-- The workflow filename stays `monthly-update.yml` to preserve its existing dispatch/API URL, but its schedule is weekly. No content changes means no build, commit or deploy on scheduled runs.
+- The Velog v3 query fetches up to 20 public posts per page, including Markdown bodies. Pagination continues to an empty page. Missing bodies, invalid pages, repeated cursors and extraction errors stop the refresh before publication. Unchanged source hashes allow reuse of parsed blocks.
+- When the refreshed archive or star registry differs from the checked-in copy, the workflow runs tests and a build, saves the data in the Actions cache and publishes the site. Manual refreshes also build and publish when the archive is unchanged.
 - The `uiwwsw/uiwwsw` profile follows at 09:47 KST every Monday. It checks this workflow's current-week completion through the public GitHub API before reading the published archive, waiting up to 30 minutes for a delayed run. A failed/missing refresh blocks the scheduled profile update rather than treating old content as fresh. GitHub schedules can be delayed or dropped; these times are targets, not delivery guarantees.
 - For an urgent new article, manually run **Weekly Data Update**, wait for its successful completion (including Pages deployment), then run **Update Profile Content** in `uiwwsw/uiwwsw`. There is no cross-repository dispatch secret; manual source runs do not automatically trigger the profile. Both repos retain their last published content on fetch failures.
 - Weekly refresh balances freshness (normally within a week) against checking every Velog article. The profile's pins and product feed update weekly too; its manual trigger remains available between runs.

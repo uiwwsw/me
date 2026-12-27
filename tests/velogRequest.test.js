@@ -9,7 +9,7 @@ test('Velog origin request retries transient HTTP failures and consumes JSON', a
   const result = await requestVelog(url, { method: 'POST', body: '{}' }, {
     format: 'json', sleep: async ms => delays.push(ms),
     fetchImpl: async (target, options) => {
-      assert.equal(target, 'https://v2.velog.io/graphql');
+      assert.equal(target, 'https://v3.velog.io/graphql');
       assert.equal(options.method, 'POST');
       assert.ok(options.signal instanceof AbortSignal);
       return responses.shift();

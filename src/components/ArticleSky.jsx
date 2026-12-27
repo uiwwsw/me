@@ -16,6 +16,7 @@ import {
   transitionStarLabels,
   sameStarLabels,
   approachingStarLabel,
+  labelEdgeAlpha,
 } from "../utils/starSelection.js";
 import {
   createStarProjectionBuffer,
@@ -369,7 +370,11 @@ export default function ArticleSky({
     for (const [id, record] of connectorRefs.current) {
       const pinned = id === pointerLabel.current || id === keyboardLabel.current;
       const reveal = pinned ? 1 : titleLight(record.item, viewProgress);
-      const alpha = (buffers.visibility[articleIndices.get(id)] || 0) * uniforms.uOpacity.value * reveal;
+      const edgeAlpha = labelEdgeAlpha(
+        projected.find(star => star.id === id), record.item.labelPlacement,
+        size.width, size.height, compact,
+      );
+      const alpha = (buffers.visibility[articleIndices.get(id)] || 0) * uniforms.uOpacity.value * reveal * edgeAlpha;
       const root = record.line.parentElement?.parentElement;
       if (root && record.alpha !== alpha) {
         root.style.setProperty("--star-alpha", String(alpha));
@@ -443,17 +448,20 @@ export default function ArticleSky({
         compact,
       );
     };
+    // Resolve a tap at press time, before the camera moves the target.
+    let pressed = null;
     const click = (event) => {
       if (inputRef.current.dragged || events.current.focusing) return;
-      const nearby = hits(event);
-      if (nearby.length) {
-        const item = nearby[0];
+      const item = pressed || hits(event)[0];
+      pressed = null;
+      if (item) {
         if (event.shiftKey) events.current.onSeek(item);
         else events.current.openLabel(item);
       }
     };
     const surface = canvas.closest(".observatory") || canvas;
     const release = () => {
+      pressed = null;
       if (events.current.selected || labelInteraction.current.returnRequested) return;
       labelInteraction.current.restored = false;
       pointerLabel.current = null;
@@ -485,8 +493,16 @@ export default function ArticleSky({
       if (events.current.selected || events.current.focusing) return;
       const id = event.target.closest(".star-label")?.dataset.articleStar;
       pointerOverLabel.current = id || null;
-      if (id) activate(id);
-      else release();
+      if (id) {
+        activate(id);
+        // FlightSurface takes capture away on a drag or pinch.
+        if (event.button === 0 && event.isPrimary)
+          event.target.closest(".star-label").setPointerCapture(event.pointerId);
+      } else {
+        release();
+        if (event.target === canvas && event.button === 0 && event.isPrimary)
+          pressed = hits(event)[0];
+      }
     };
     const leave = () => {
       if (events.current.selected || labelInteraction.current.returnRequested) return;

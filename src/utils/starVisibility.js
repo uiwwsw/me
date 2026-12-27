@@ -144,7 +144,7 @@ export function readSkyObstacles(root, canvasRect) {
   if (!root) return [];
   return [
     ...root.querySelectorAll(
-      '.site-header, .explore-heading, .journey-rail, .flight-deck, .flight-guide[data-visible="true"], .bottom-credit',
+      '.site-header, .explore-heading, .journey-rail, .filter-status, .flight-deck, .flight-guide[data-visible="true"], .bottom-credit',
     ),
   ].flatMap((element) => {
     const rect = element.getBoundingClientRect();

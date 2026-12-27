@@ -1,5 +1,4 @@
-import { requestVelog, VELOG_GRAPHQL_URL } from './lib/velog-request.js';
-import * as cheerio from 'cheerio';
+import { fetchPage } from './lib/velog-batch.js';
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -14,7 +13,6 @@ const OUTPUT_FILE = path.join(__dirname, '../src/data/velog-words.json');
 const CONTEXT_FILE = path.join(__dirname, '../src/data/velog-context.json');
 const MAX_SENTENCES = 800;
 const MAX_FAILED_POSTS = 0;
-
 
 function hashString(input) {
     let hash = 2166136261;
@@ -59,94 +57,11 @@ function normalizeTags(rawTags) {
     return [];
 }
 
-// Helper: Fetch post content and metadata using the page Apollo state
-async function fetchPostData(url, previous) {
-    try {
-        const { response: res, data: html } = await requestVelog(url, {
-            headers: {
-                ...(previous?.sourceETag ? { 'If-None-Match': previous.sourceETag } : {}),
-                ...(previous?.sourceModified ? { 'If-Modified-Since': previous.sourceModified } : {}),
-                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-            }
-        });
-        if (res.status === 304 && previous?.sentences?.length) return { unchanged: true };
-        if (!res.ok) throw new Error(`Failed to fetch ${url}: ${res.status}`);
-        const $ = cheerio.load(html);
-
-        const postData = {
-            sourceETag: res.headers.get('etag'),
-            sourceModified: res.headers.get('last-modified'),
-            body: null,
-            releasedAt: null,
-            tags: [],
-            summary: ''
-        };
-
-        $('script').each((i, el) => {
-            const content = $(el).html();
-            if (content && content.includes('window.__APOLLO_STATE__=')) {
-                const jsonStr = content.replace('window.__APOLLO_STATE__=', '').trim();
-                try {
-                    const json = jsonStr.endsWith(';')
-                        ? JSON.parse(jsonStr.slice(0, -1))
-                        : JSON.parse(jsonStr);
-
-                    const postKey = Object.keys(json).find(k => k.startsWith('Post:') && json[k].body);
-                    if (postKey) {
-                        const post = json[postKey];
-                        postData.body = post.body || null;
-                        postData.releasedAt = post.released_at || post.releasedAt || null;
-                        postData.tags = normalizeTags(post.tags);
-                        postData.summary = post.short_description || post.shortDescription || '';
-                    }
-                } catch (e) { }
-            }
-        });
-        return postData;
-    } catch (error) {
-        console.error(`Error fetching post data for ${url}:`, error.message);
-        return {
-            body: null,
-            releasedAt: null,
-            tags: [],
-            summary: ''
-        };
-    }
-}
-
-// Helper: Fetch Posts List via GraphQL
+// Helper: Fetch Posts List via GraphQL v3
 async function fetchAllPosts(username) {
-    const query = `
-        query Posts($username: String, $cursor: ID) {
-            posts(username: $username, cursor: $cursor) {
-                id
-                title
-                url_slug
-            }
-        }
-    `;
-
     console.log(`Fetching post list for ${username}...`);
 
-    return collectPosts(async (cursor) => {
-        const { data: json } = await requestVelog(VELOG_GRAPHQL_URL, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'User-Agent': 'Mozilla/5.0'
-            },
-            body: JSON.stringify({
-                query,
-                variables: { username, cursor }
-            })
-        }, { format: 'json' });
-
-        if (json.errors) {
-            throw new Error(`GraphQL Errors: ${JSON.stringify(json.errors)}`);
-        }
-
-        return json.data?.posts;
-    });
+    return collectPosts(cursor => fetchPage({ username, cursor }));
 }
 
 async function fetchAndProcess() {
@@ -175,24 +90,23 @@ async function fetchAndProcess() {
             const link = `https://velog.io/@${USERNAME}/${item.url_slug}`;
             const cached = previousBySlug.get(item.url_slug);
             const oldArticle = canReuseContent(cached) ? cached : null;
-            const postData = await fetchPostData(link, oldArticle);
-            const markdown = postData.body;
+
+            // Use body, releasedAt, tags, summary directly from GraphQL response
+            const markdown = item.body;
             const sourceHash = markdown
                 ? createHash('sha256').update(JSON.stringify([
-                    markdown, item.title, postData.releasedAt, postData.tags, postData.summary
+                    markdown, item.title, item.released_at, normalizeTags(item.tags), item.short_description || ''
                 ])).digest('hex')
                 : null;
-            if (oldArticle && (postData.unchanged || sourceHash === oldArticle.sourceHash)) {
+
+            if (oldArticle && sourceHash === oldArticle.sourceHash) {
                 oldArticle.sentences.forEach((sentence, index) => allSentences.push({
                     ...sentence, title: item.title, link, slug: item.url_slug,
                     articleId, sentenceIndex: index, totalInArticle: oldArticle.sentences.length,
-                    publishedAt: oldArticle.publishedAt, tags: oldArticle.tags, summary: oldArticle.summary,
+                    publishedAt: item.released_at, tags: normalizeTags(item.tags), summary: oldArticle.summary,
                     readingTime: oldArticle.readingTime, sourceHash: oldArticle.sourceHash,
-                    sourceETag: postData.sourceETag || oldArticle.sourceETag,
-                    sourceModified: postData.sourceModified || oldArticle.sourceModified,
                 }));
                 articleId++;
-                await new Promise(r => setTimeout(r, 100));
                 continue;
             }
 
@@ -227,19 +141,15 @@ async function fetchAndProcess() {
                     articleId: articleId,
                     sentenceIndex: index,
                     totalInArticle: itemSentences.length,
-                    publishedAt: postData.releasedAt,
-                    tags: postData.tags,
+                    publishedAt: item.released_at,
+                    tags: normalizeTags(item.tags),
                     summary,
                     readingTime,
                     sourceHash,
-                    sourceETag: postData.sourceETag,
-                    sourceModified: postData.sourceModified
                 });
             });
 
             articleId++;
-            // Be nice to the server
-            await new Promise(r => setTimeout(r, 100));
         }
 
         if (failedPosts.length > MAX_FAILED_POSTS) {
@@ -268,8 +178,6 @@ async function fetchAndProcess() {
                     readingTime: s.readingTime,
                     contentVersion: CONTENT_VERSION,
                     sourceHash: s.sourceHash,
-                    sourceETag: s.sourceETag,
-                    sourceModified: s.sourceModified,
                     sentences: []
                 };
             }

@@ -872,6 +872,38 @@ html[data-cut] .observatory::after {
   color: var(--earth);
   pointer-events: auto;
 }
+.filter-status {
+  position: absolute;
+  z-index: 21;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 14px;
+  background: #090b10ed;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+  word-break: keep-all;
+}
+.filter-reset {
+  min-height: 44px;
+  flex-shrink: 0;
+  padding: 0 14px;
+  color: var(--earth);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.filter-reset:hover {
+  color: white;
+}
+.observatory:has(.flight-slider input:focus-visible) .filter-status {
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 52px);
+}
 .scene-diagnostics {
   position: absolute;
   z-index: 22;
