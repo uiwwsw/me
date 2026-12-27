@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 // The old v2cdn host no longer serves a certificate for velog.io.
 // Use Velog's API origin with normal TLS verification.
-export const VELOG_GRAPHQL_URL = 'https://v2.velog.io/graphql';
+export const VELOG_GRAPHQL_URL = 'https://v3.velog.io/graphql';
 
 export async function requestVelog(url, options = {}, {
   fetchImpl = fetch,

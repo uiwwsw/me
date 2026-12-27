@@ -1,8 +1,18 @@
 import { titleEntrance } from "./starVisibility.js";
 
+// Fade the whole title while its rectangle is still inside the viewport.
+export function labelEdgeAlpha(star, placement, width, height, compact) {
+  if (!star || !placement) return 0;
+  const x = star.x + placement.offsetX;
+  const y = star.y + placement.offsetY;
+  const margin = Math.min(x, y, width - x - (compact ? 156 : 198), height - y - (compact ? 72 : 82));
+  const t = Math.min(1, Math.max(0, margin / 12));
+  return t * t * (3 - 2 * t);
+}
+
 export const pickBudget = (compact) => (compact ? 36 : 64);
 export function nearbyStars(candidates, x, y, compact) {
-  const radius = compact ? 24 : 15;
+  const radius = compact ? 28 : 18;
   return candidates
     .map((item) => ({
       ...item,
@@ -117,6 +127,7 @@ export function followStarLabels(projected, previous, width, height, compact, ob
   for (const label of previous) {
     const star = visible.get(label.id);
     if (!star) continue;
+    if (!labelEdgeAlpha(star, label.labelPlacement, width, height, compact)) continue;
     const {offsetX,offsetY} = label.labelPlacement;
     kept.push({...star, labelPlacement:label.labelPlacement, offsetX,offsetY,
       rect:{x:star.x+offsetX,y:star.y+offsetY,width:w,height:h}});
@@ -158,7 +169,8 @@ export function sameStarLabels(a, b) {
         item.leavingAt === b[i].leavingAt &&
         !!item.labelPlacement === !!b[i].labelPlacement &&
         (item.labelPlacement && b[i].labelPlacement
-          ? item.labelPlacement.x === b[i].labelPlacement.x && item.labelPlacement.y === b[i].labelPlacement.y
+          ? item.labelPlacement.x === b[i].labelPlacement.x && item.labelPlacement.y === b[i].labelPlacement.y &&
+            item.labelPlacement.offsetX === b[i].labelPlacement.offsetX && item.labelPlacement.offsetY === b[i].labelPlacement.offsetY
           : item.offsetX === b[i].offsetX && item.offsetY === b[i].offsetY) &&
         item.position === b[i].position,
     )

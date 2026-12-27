@@ -3,7 +3,7 @@ import { updateDepthConnector } from '../src/utils/depthConnector.js';
 import { PerspectiveCamera, Vector3 } from 'three';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { packStarLabels, createStarLabelMemory, transitionStarLabels, approachingStarLabel, followStarLabels } from '../src/utils/starSelection.js';
+import { packStarLabels, createStarLabelMemory, transitionStarLabels, approachingStarLabel, followStarLabels, nearbyStars, labelEdgeAlpha } from '../src/utils/starSelection.js';
 
 test('an active label keeps its placement and reserves its rectangle before new neighbors', () => {
   const active={id:'reading',x:400,y:300,offsetX:-210,offsetY:-82};
@@ -134,10 +134,10 @@ test('followStarLabels tracks star across movement with obstacle, keeps relative
   assert.equal(labels1.length, 1);
   assert.equal(labels1[0].id, 'a');
 
-  // 별이 이동: x=600, y=350 (장애물 등장 후)
+  // 별이 이동: x=560, y=350 (장애물 등장 후)
   const star2 = {
     id: 'a',
-    x: 600,
+    x: 560,
     y: 350,
     titleStart: 0.2,
     readAt: 0.25,
@@ -163,4 +163,27 @@ test('followStarLabels tracks star across movement with obstacle, keeps relative
   // projected가 비면 라벨이 사라짐
   const labels3 = followStarLabels([], labels2, 800, 600, false, [], null, 0.8);
   assert.deepEqual(labels3, []);
+});
+
+test('titles fade before crossing the viewport and can return on the other side', () => {
+  for (const compact of [false, true]) {
+    const w = compact ? 156 : 198, h = compact ? 72 : 82;
+    const pos = {offsetX: 12, offsetY: 0};
+    const alpha = (x, y) => labelEdgeAlpha({x, y}, pos, 800, 600, compact);
+    assert.equal(alpha(300, 100), 1);
+    assert.equal(alpha(300, 6), 0.5);
+    assert.equal(alpha(300, 600 - h), 0);
+    assert.equal(alpha(800 - w - 18, 150), 0.5);
+    assert.equal(alpha(800 - w, 150), 0);
+    const star = {id:'a', x:730, y:150, titleStart:0.2, readAt:0.25};
+    const [moved] = followStarLabels([star], [{...star, labelPlacement:pos}], 800, 600, compact, [], null, 0.3);
+    assert.ok(moved.offsetX < 0);
+    assert.equal(labelEdgeAlpha(star, moved.labelPlacement, 800, 600, compact), 1);
+  }
+});
+
+test('moving stars have larger tap targets while nearest hits still win', () => {
+  const stars = [29, 28, 18, 4].map(x => ({x, y:0}));
+  assert.deepEqual(nearbyStars(stars, 0, 0, true).map(s=>s.x), [4,18,28]);
+  assert.deepEqual(nearbyStars(stars, 0, 0, false).map(s=>s.x), [4,18]);
 });

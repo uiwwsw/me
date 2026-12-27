@@ -32,6 +32,7 @@ import ArticleBody from "./components/ArticleBody.jsx";
 import { useOpeningPresentation } from "./hooks/useOpeningPresentation.js";
 import OpeningSky from "./components/OpeningSky.jsx";
 import FlightGuide from "./components/FlightGuide.jsx";
+import { useReadingHistory } from "./hooks/useReadingHistory.js";
 import { shouldShowFlightGuide } from "./utils/flightGuide.js";
 import { arrangeVisitStars } from "./utils/visitSky.js";
 import { articlePath, updatePageSeo } from "./utils/seo.js";
@@ -246,6 +247,19 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
   const deferredQuery = useDeferredValue(query);
   const reading = useArticleContent(selected);
   const archiveListRef = useRef();
+  const { rememberReading, leaveReading } = useReadingHistory({
+    articles,
+    panel,
+    page,
+    sectorId,
+    setPage,
+    setPanel,
+    setSelected,
+    setSectorId,
+    preserveView,
+    seek,
+    journeyRef,
+  });
   // Scroll-linked DOM is written here once per frame, never through React.
   useEffect(() => {
     const journey = journeyRef.current;
@@ -334,7 +348,8 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
     setSelected(article);
     setPanel("article");
     preserveView.current = preserveJourney;
-  }, []);
+    if (locationReady) rememberReading(article);
+  }, [rememberReading, locationReady]);
   // Catalog entries have no screen position. Resolve their distance after
   // the destination sector and viewport have established the flight plan.
   useEffect(() => {
@@ -362,9 +377,10 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
     selectArticle(loadedArticle);
   };
   const closePanel = useCallback(() => {
+    if (selected && leaveReading("origin")) return;
     setPanel(null);
     setSelected(null);
-  }, []);
+  }, [selected, leaveReading]);
   const returnHome = useCallback(() => {
     setNavigation(null);
     setSectorId("home");
@@ -473,7 +489,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
     locationReady,
   ]);
   useEffect(() => {
-    if (panel === "archive") searchRef.current?.focus();
+    if (panel === "archive") searchRef.current?.focus({ preventScroll: true });
   }, [panel]);
   const manualInput = useCallback(() => {
     inputRef.current.releaseSkyInteraction?.();
@@ -585,6 +601,12 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
   const dismissNavigation = () => {
     if (navigation && !navigation.moving) setNavigation(null);
   };
+  const clearFilters = useCallback(() => {
+    setQuery("");
+    setTopic("all");
+    setCodeOnly(false);
+    setYear("all");
+  }, []);
 
   return (
     <>
@@ -817,6 +839,23 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
         </div>
       )}
 
+      {highlighted && !panel && !openingActive && (
+        <div className="filter-status">
+          <span role="status">
+            {filtered.length === 0
+              ? "조건에 맞는 글이 없습니다"
+              : `검색 결과 ${filtered.length}편`}
+          </span>
+          <button
+            className="filter-reset"
+            onClick={clearFilters}
+            aria-label="검색 조건 지우기"
+          >
+            전체 보기
+          </button>
+        </div>
+      )}
+
       <footer className="flight-deck">
         <div className="flight-controls">
           <span className="flight-end">{home ? "달" : "성운"}</span>
@@ -966,14 +1005,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
             {dataState === "ready" && filtered.length === 0 && (
               <div className="empty-state">
                 <p>찾는 글이 없습니다. 검색어나 조건을 바꿔 보세요.</p>
-                <button
-                  onClick={() => {
-                    setQuery("");
-                    setTopic("all");
-                    setCodeOnly(false);
-                    setYear("all");
-                  }}
-                >
+                <button onClick={clearFilters}>
                   조건 지우고 전체 보기
                 </button>
               </div>
@@ -1025,6 +1057,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
             </a>
             <button
               onClick={() => {
+                if (leaveReading("archive")) return;
                 setSelected(null);
                 setPanel("archive");
               }}
@@ -1059,7 +1092,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
           <div className="reading-end">
             <p>끝까지 읽어 주셔서 고맙습니다.</p>
             <p className="panel-description">{RIGHTS_SHORT} <a href={RIGHTS_PATH}>콘텐츠 이용 안내</a></p>
-            <button onClick={closePanel}>
+            <button onClick={() => { if (!leaveReading("sky")) closePanel(); }}>
               우주로 돌아가기
             </button>
           </div>
