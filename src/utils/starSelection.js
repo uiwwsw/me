@@ -79,6 +79,11 @@ export function packStarLabels(
       [12, -labelHeight],
       [-labelWidth - 12, -labelHeight],
     ];
+    // On narrow phones a centered star can have too little space on either side.
+    if (pinned.has(item.id)) {
+      const left = Math.max(13, Math.min(width - labelWidth - 13, item.x - labelWidth / 2));
+      placements.push([left - item.x, 12], [left - item.x, -labelHeight - 12]);
+    }
     // A fixed Html anchor must reserve the same rectangle it actually draws.
     if (item.labelPlacement && Number.isFinite(item.offsetX)) placements.length = 1;
     for (const [offsetX, offsetY] of placements) {
@@ -121,40 +126,26 @@ export function packStarLabels(
 }
 
 export function followStarLabels(projected, previous, width, height, compact, obstacles, activeId, progress) {
-  const visible = new Map(projected.map(star => [star.id,star]));
-  const kept = [];
-  const w = compact ? 156 : 198, h = compact ? 72 : 82;
-  for (const label of previous) {
-    const star = visible.get(label.id);
-    if (!star) continue;
-    if (!labelEdgeAlpha(star, label.labelPlacement, width, height, compact)) continue;
-    const {offsetX,offsetY} = label.labelPlacement;
-    kept.push({...star, labelPlacement:label.labelPlacement, offsetX,offsetY,
-      rect:{x:star.x+offsetX,y:star.y+offsetY,width:w,height:h}});
-    visible.delete(label.id);
-  }
-  if (kept.length >= (compact ? 3 : 5)) return kept;
-  const options = [...visible.values()]
+  const prior = new Map(previous.map(label => [label.id, label.labelPlacement]));
+  // Give the nearest band its planned slots before reusing spare space.
+  // Reuse offsets only. The projected anchor moves with the camera.
+  const candidates = projected
     .filter(star => star.id === activeId || progress >= titleEntrance(star))
-    .sort((a,b)=>Math.abs(progress-a.readAt)-Math.abs(progress-b.readAt))
-    .map(star=>({...star,offsetX:star.labelPlacement?.offsetX,offsetY:star.labelPlacement?.offsetY,labelPlacement:undefined}));
-  // Reserve extra space for relative motion between layout samples.
-  const gap = compact ? 24 : 44;
-  const pad = gap - 8;
-  const blocked = obstacles.concat(kept.map(({rect}) => ({
-    x: rect.x - pad, y: rect.y - pad,
-    width: rect.width + 2 * pad, height: rect.height + 2 * pad,
-  })));
-  const additions = packStarLabels(options,width,height,compact,undefined,[],blocked,[activeId],gap);
-  for (const label of additions) {
-    if (kept.some(other=>overlaps(other.rect,label.rect,12))) continue;
-    const {offsetX,offsetY}=label;
-    kept.push({...label,labelPlacement:{x:label.rect.x,y:label.rect.y,offsetX,offsetY}});
-    if (kept.length >= (compact ? 3 : 5)) break;
-  }
-  return kept;
+    .sort((a, b) => Math.abs(progress - a.readAt) - Math.abs(progress - b.readAt))
+    .map(star => {
+      const old = prior.get(star.id);
+      const placement = star.id === activeId && old ? old : star.labelPlacement ?? old;
+      return { ...star, offsetX: placement?.offsetX, offsetY: placement?.offsetY, labelPlacement: undefined };
+    });
+  const packed = packStarLabels(candidates, width, height, compact, undefined, [], obstacles, [activeId]);
+  return packed.map(item => {
+    const { offsetX, offsetY, rect } = item;
+    const old = prior.get(item.id);
+    const labelPlacement = old && old.offsetX === offsetX && old.offsetY === offsetY
+      ? old : { x: rect.x, y: rect.y, offsetX, offsetY };
+    return { ...item, labelPlacement };
+  });
 }
-
 // Only this frame's packed stars can have labels. No exit queue or minimum dwell.
 export function transitionStarLabels(previous, desired) {
   return desired.map(item => ({ ...item, leavingAt: null }));

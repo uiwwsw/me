@@ -187,3 +187,52 @@ test('moving stars have larger tap targets while nearest hits still win', () => 
   assert.deepEqual(nearbyStars(stars, 0, 0, true).map(s=>s.x), [4,18,28]);
   assert.deepEqual(nearbyStars(stars, 0, 0, false).map(s=>s.x), [4,18]);
 });
+
+test('a pointed star gets a readable slot even when all slots were occupied', () => {
+  for (const compact of [true, false]) {
+    const limit = compact ? 3 : 5;
+    const stars = Array.from({ length: limit }, (_, i) => ({
+      id: String(i), x: 70, y: 100 + i * 110, titleStart: .1, readAt: .25,
+    }));
+    const previous = followStarLabels(stars, [], 1000, 900, compact, [], null, .25);
+    assert.equal(previous.length, limit);
+    const active = { id: 'active', x: 70, y: 100, titleStart: .6, readAt: .65 };
+    const next = followStarLabels([...stars, active], previous, 1000, 900, compact, [], active.id, .25);
+    assert.equal(next[0].id, active.id);
+    assert.ok(next.length <= limit);
+  }
+  const center = { id: 'center', x: 160, y: 220 };
+  const [label] = followStarLabels([center], [], 320, 568, true, [], center.id, .1);
+  assert.ok(label.rect.x >= 12 && label.rect.x + label.rect.width <= 308);
+});
+
+test('every title gets its reading slot in both directions without overlap', async () => {
+  const { corridorStars } = await import('../src/utils/flightCorridor.js');
+  const { flightPose } = await import('../src/utils/observatory.js');
+  const { createStarProjector } = await import('../src/utils/starVisibility.js');
+  const articles = Array.from({ length: 68 }, (_, i) => ({ id: String(i), topic: 'essay' }));
+  for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1280, 800]]) {
+    const compact = width <= 760;
+    const stars = corridorStars(articles, {}, compact, 42, { width, height });
+    const camera = new PerspectiveCamera(compact ? 58 : 46, width / height, .1, 650);
+    const project = createStarProjector();
+    const samples = new Set(stars.map(star => star.readAt));
+    for (let i = 0; i <= 100; i++) samples.add(i / 100);
+    const route = [...samples].sort((a, b) => a - b);
+    let labels = [];
+    for (const progress of [...route, ...route.reverse()]) {
+      const pose = flightPose(progress, compact);
+      camera.position.set(...pose.position);
+      camera.lookAt(...pose.target);
+      camera.updateMatrixWorld();
+      const projected = stars.map(s => project(s, camera, width, height)).filter(Boolean);
+      labels = followStarLabels(projected, labels, width, height, compact, [], null, progress);
+      for (const star of stars.filter(s => s.readAt === progress))
+        assert.ok(labels.some(l => l.id === star.id), width + ' missing ' + star.id);
+      for (const [i, { rect: a }] of labels.entries())
+        for (const { rect: b } of labels.slice(i + 1))
+          assert.ok(a.x >= b.x + b.width || b.x >= a.x + a.width ||
+            a.y >= b.y + b.height || b.y >= a.y + a.height);
+    }
+  }
+});

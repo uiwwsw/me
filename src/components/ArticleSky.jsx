@@ -374,7 +374,8 @@ export default function ArticleSky({
         projected.find(star => star.id === id), record.item.labelPlacement,
         size.width, size.height, compact,
       );
-      const alpha = (buffers.visibility[articleIndices.get(id)] || 0) * uniforms.uOpacity.value * reveal * edgeAlpha;
+      const brightness = buffers.visibility[articleIndices.get(id)] || 0;
+      const alpha = (pinned && brightness ? 1 : brightness) * uniforms.uOpacity.value * reveal * edgeAlpha;
       const root = record.line.parentElement?.parentElement;
       if (root && record.alpha !== alpha) {
         root.style.setProperty("--star-alpha", String(alpha));
