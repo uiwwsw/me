@@ -727,7 +727,7 @@ html[data-cut] .observatory::after {
   text-align: left;
   border-left: 1px solid var(--star-color);
   --flow: to right;
-  background: linear-gradient(var(--flow), rgba(6, 14, 30, .55), transparent 96%);
+  background: linear-gradient(var(--flow), rgba(6, 14, 30, .78), rgba(6, 14, 30, .48) 78%, transparent);
   box-shadow: none;
 }
 .star-label[data-side="right"] {
