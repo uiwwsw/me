@@ -255,3 +255,35 @@ test('reversing across titleStart retains the title until its star leaves', () =
   const labels3 = followStarLabels([], labels2, 800, 600, false, [], null, 0.499);
   assert.deepEqual(labels3, []);
 });
+
+test('condensed label keeps same id/rect when active changes at same progress', () => {
+  const width = 375, height = 812;
+  const stars = Array.from({ length: 4 }, (_, i) => ({
+    id: String(i), x: 55, y: 120 + 120 * i, titleStart: 0.1, readAt: 0.2, titleEnd: 0.3,
+    visibility: 0.7, position: [0, 0, -10],
+  }));
+  const labels1 = followStarLabels(stars, [], width, height, true, [], null, 0.2);
+  const rect1 = labels1.find(l => l.condensed).rect;
+  const labels2 = followStarLabels(stars, labels1, width, height, true, [], '3', 0.202);
+  assert.ok(labels2.find(l => l.id === '3').condensed);
+  assert.deepEqual(labels2.find(l => l.id === '3').rect, rect1);
+  const labels3 = followStarLabels(stars, labels2, width, height, true, [], null, 0.2);
+  assert.ok(labels3.find(l => l.id === '3').condensed);
+  assert.deepEqual(labels3.find(l => l.id === '3').rect, rect1);
+  assert.equal(labels3.length, 4);
+});
+
+test('updateDepthConnector eases offsetX and snaps with reducedMotion', () => {
+  const camera = new PerspectiveCamera(46, 375 / 812, .1, 650);
+  camera.position.set(0, 0, 5); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+  const line = { setAttribute(key, value) { this[key] = value; }, parentElement: { parentElement: { style: {} } } };
+  const record = { item: { position: [0, 0, -10], labelPlacement: { offsetX: 12, offsetY: 0 }, rect: { width: 198, height: 82 }, condensed: false, keepInView: true }, line, dot: { setAttribute() {} } };
+  updateDepthConnector(record, camera, { width: 375, height: 812 }, false, new Vector3(), 1 / 60, false);
+  record.item.labelPlacement.offsetX = -210;
+  updateDepthConnector(record, camera, { width: 375, height: 812 }, false, new Vector3(), 1 / 60, false);
+  const afterEase = -line.x1;
+  assert.ok(afterEase < 12 && afterEase > -210);
+  updateDepthConnector(record, camera, { width: 375, height: 812 }, false, new Vector3(), 1 / 60, true);
+  assert.equal(line.x1, 210);
+  assert.match(line.parentElement.parentElement.style.translate, /-210px/);
+});
