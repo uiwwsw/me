@@ -16,7 +16,6 @@ import {
   transitionStarLabels,
   sameStarLabels,
   approachingStarLabel,
-  labelEdgeAlpha,
 } from "../utils/starSelection.js";
 import {
   createStarProjectionBuffer,
@@ -146,14 +145,15 @@ const StarLabels=React.memo(function StarLabels({
           </svg>
           )}
           <button
-            className={`star-label ${(hovered === item.id || navigationId === item.id) ? "is-active" : ""} ${pointerRevealed ? "is-pointer-revealed" : ""} ${item.leavingAt !== null ? "is-leaving" : ""}`}
+            className={`star-label ${(hovered === item.id || navigationId === item.id) ? "is-active" : ""} ${pointerRevealed ? "is-pointer-revealed" : ""} ${item.leavingAt !== null ? "is-leaving" : ""} ${item.condensed ? "is-condensed" : ""}`}
             data-article-star={item.id}
-            data-side={item.labelPlacement?.offsetX < 0 ? "right" : "left"}
+            data-side={item.labelPlacement?.offsetX < -item.rect.width / 2 ? "right" : "left"}
             data-reading-band={item.bandIndex}
             tabIndex={!selected && !focusing && item.leavingAt === null ? 0 : -1}
             aria-hidden={!!selected || focusing || item.leavingAt !== null}
             style={{
               "--star-color": item.color,
+              width: item.rect?.width, height: item.rect?.height,
               left: item.labelPlacement ? 0 : item.offsetX,
               top: item.labelPlacement ? 0 : item.offsetY,
             }}
@@ -369,13 +369,10 @@ export default function ArticleSky({
     candidates.current = projected;
     for (const [id, record] of connectorRefs.current) {
       const pinned = id === pointerLabel.current || id === keyboardLabel.current;
-      const reveal = pinned ? 1 : titleLight(record.item, viewProgress);
-      const edgeAlpha = labelEdgeAlpha(
-        projected.find(star => star.id === id), record.item.labelPlacement,
-        size.width, size.height, compact,
-      );
+      // A reversal can dim the star, but must not replay the title entrance backwards.
+      record.previous.reveal = Math.max(record.previous.reveal ?? 0, pinned ? 1 : titleLight(record.item, viewProgress));
       const brightness = buffers.visibility[articleIndices.get(id)] || 0;
-      const alpha = (pinned && brightness ? 1 : brightness) * uniforms.uOpacity.value * reveal * edgeAlpha;
+      const alpha = (pinned && brightness ? 1 : brightness) * uniforms.uOpacity.value * record.previous.reveal;
       const root = record.line.parentElement?.parentElement;
       if (root && record.alpha !== alpha) {
         root.style.setProperty("--star-alpha", String(alpha));
