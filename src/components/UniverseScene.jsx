@@ -569,6 +569,7 @@ export default function UniverseScene({
         />
       </group>
       <AmbientSpace
+        reducedMotion={reducedMotion}
         visitSeed={visitSeed}
         paused={paused || !revealed}
         compact={compact}
