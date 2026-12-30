@@ -117,7 +117,6 @@ const StarLabels=React.memo(function StarLabels({
           zIndexRange={[8, 1]}
           style={{
             "--star-color": item.color,
-            translate: item.labelPlacement ? `${item.labelPlacement.offsetX}px ${item.labelPlacement.offsetY}px` : undefined,
             pointerEvents:
               !selected && !focusing && item.leavingAt === null ? "auto" : "none",
             opacity: selected || focusing ? 0 : "var(--star-alpha, 0)",
@@ -190,6 +189,7 @@ export default function ArticleSky({
   onNearby,
   inputRef,
   compact,
+  reducedMotion,
   sector,
   diagnostics = false,
   onDiagnostics,
@@ -318,7 +318,7 @@ export default function ArticleSky({
     for (const material of cloudRefs.current)
       if (material) material.opacity = (1 - detail) * 0.22 * (1 - focus);
     for (const record of connectorRefs.current.values()) {
-      const writes=updateDepthConnector(record,camera,size,compact,connectorPoint);
+      const writes=updateDepthConnector(record,camera,size,compact,connectorPoint,delta,reducedMotion);
       profile?.write(writes);
     }
     uniforms.uOpacity.value = (1 - focus) * assemblyRef.current.departure.takeoff;

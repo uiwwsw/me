@@ -128,25 +128,28 @@ export function packStarLabels(
 export function followStarLabels(projected, previous, width, height, compact, obstacles, activeId, progress) {
   const prior = new Map(previous.map(label => [label.id, label.labelPlacement]));
   const small = new Set(previous.filter(l => l.condensed).map(l => l.id));
-  // Give the nearest band its planned slots before reusing spare space.
-  // Reuse offsets only. The projected anchor moves with the camera.
+  // A visible title owns its slot. Do not expand compact labels on hover
+  // or give their cells to a different star on the next layout tick.
+  const visible = new Map(projected.map(s => [s.id, s]));
+  const owners = previous.filter(l => visible.has(l.id));
+  const reserved = obstacles.concat(owners.filter(l => l.condensed).map(l => l.rect));
   const candidates = projected
-    .filter(star => star.id === activeId || progress >= titleEntrance(star) ||
-      (prior.has(star.id) && !small.has(star.id)))
+    .filter(s => !small.has(s.id) && (prior.has(s.id) || s.id === activeId || progress >= titleEntrance(s)))
     .sort((a, b) => Math.abs(progress - a.readAt) - Math.abs(progress - b.readAt))
     .map(star => {
       const old = prior.get(star.id);
-      const placement = old && (star.id === activeId || progress < titleEntrance(star)) ? old : star.labelPlacement ?? old;
-      return { ...star, offsetX: placement?.offsetX, offsetY: placement?.offsetY, labelPlacement: undefined };
+      const pos = old ?? star.labelPlacement;
+      return { ...star, offsetX: pos?.offsetX, offsetY: pos?.offsetY, labelPlacement: old && labelEdgeAlpha(star, old, width, height, compact) === 1 ? old : undefined };
     });
-  const packed = packStarLabels(candidates, width, height, compact, undefined, [], obstacles, [activeId]);
-  const remaining = new Map(projected.map(star => [star.id, star]));
-  for (const item of packed) remaining.delete(item.id);
-  const retained = previous.flatMap(label => {
-    const star = remaining.get(label.id);
-    return star ? [star] : [];
-  });
-
+  const packed = packStarLabels(candidates, width, height, compact, undefined,
+    owners.map(l => l.id), reserved, []);
+  const fullIds = new Set(packed.map(l => l.id));
+  const retained = owners.filter(l => !fullIds.has(l.id)).map(l => visible.get(l.id));
+  for (const star of projected) {
+    if (prior.has(star.id) || fullIds.has(star.id)) continue;
+    const near = Math.abs(progress - star.readAt) <= (star.plan?.unit || .02) * .45;
+    if (star.id === activeId || (near && progress >= titleEntrance(star))) retained.push(star);
+  }
   function placed(star, rect, condensed) {
     const offsetX = rect.x - star.x, offsetY = rect.y - star.y;
     const old = prior.get(star.id);
@@ -201,6 +204,8 @@ export function followStarLabels(projected, previous, width, height, compact, ob
     };
     result.push(placed(star, rect, true));
   }
+  const activeIndex = result.findIndex(label => label.id === activeId);
+  if (activeIndex > 0) result.unshift(...result.splice(activeIndex, 1));
   return result;
 }
 
