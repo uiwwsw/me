@@ -740,6 +740,18 @@ html[data-cut] .observatory::after {
 .star-label[data-side="right"] > span {
   justify-content: flex-end;
 }
+.star-label.is-condensed {
+  padding: 2px 4px;
+}
+.star-label.is-condensed > span {
+  display: none;
+}
+.star-label.is-condensed strong {
+  font-size: 13px;
+  line-height: 1.2;
+  -webkit-line-clamp: 1;
+  padding: 0 2px;
+}
 .star-label::before {
   content: "";
   position: absolute;

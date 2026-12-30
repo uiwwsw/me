@@ -13,7 +13,8 @@ export function updateDepthConnector(record,camera,size,compact,point) {
   const y=Number.isFinite(offsetX) && Number.isFinite(offsetY)
     ? -offsetY
     : (1-point.y)*size.height/2-item.labelPlacement.y;
-  const width=compact?156:198,height=compact?72:82;
+  const width=item.rect?.width ?? (compact?156:198);
+  const height=item.rect?.height ?? (compact?72:82);
   const x2=x<width/2?0:width, y2=Math.max(0,Math.min(height,y));
   const previous=record.previous || (record.previous={});
   let writes=0;

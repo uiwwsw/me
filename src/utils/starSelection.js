@@ -127,26 +127,84 @@ export function packStarLabels(
 
 export function followStarLabels(projected, previous, width, height, compact, obstacles, activeId, progress) {
   const prior = new Map(previous.map(label => [label.id, label.labelPlacement]));
+  const small = new Set(previous.filter(l => l.condensed).map(l => l.id));
   // Give the nearest band its planned slots before reusing spare space.
   // Reuse offsets only. The projected anchor moves with the camera.
   const candidates = projected
-    .filter(star => star.id === activeId || progress >= titleEntrance(star))
+    .filter(star => star.id === activeId || progress >= titleEntrance(star) ||
+      (prior.has(star.id) && !small.has(star.id)))
     .sort((a, b) => Math.abs(progress - a.readAt) - Math.abs(progress - b.readAt))
     .map(star => {
       const old = prior.get(star.id);
-      const placement = star.id === activeId && old ? old : star.labelPlacement ?? old;
+      const placement = old && (star.id === activeId || progress < titleEntrance(star)) ? old : star.labelPlacement ?? old;
       return { ...star, offsetX: placement?.offsetX, offsetY: placement?.offsetY, labelPlacement: undefined };
     });
   const packed = packStarLabels(candidates, width, height, compact, undefined, [], obstacles, [activeId]);
-  return packed.map(item => {
-    const { offsetX, offsetY, rect } = item;
-    const old = prior.get(item.id);
-    const labelPlacement = old && old.offsetX === offsetX && old.offsetY === offsetY
-      ? old : { x: rect.x, y: rect.y, offsetX, offsetY };
-    return { ...item, labelPlacement };
+  const remaining = new Map(projected.map(star => [star.id, star]));
+  for (const item of packed) remaining.delete(item.id);
+  const retained = previous.flatMap(label => {
+    const star = remaining.get(label.id);
+    return star ? [star] : [];
   });
+
+  function placed(star, rect, condensed) {
+    const offsetX = rect.x - star.x, offsetY = rect.y - star.y;
+    const old = prior.get(star.id);
+    const labelPlacement = old && Math.abs(old.offsetX - offsetX) < .001 && Math.abs(old.offsetY - offsetY) < .001
+      ? old : { x: rect.x, y: rect.y, offsetX, offsetY };
+    return { ...star, rect, offsetX, offsetY, labelPlacement, condensed };
+  }
+
+  const full = packed.map(item => placed(item, item.rect, false));
+  if (!retained.length) return full;
+
+  // The full callout budget controls discovery only. Keep the same keyed
+  // title and leader for every other star until it leaves the projection.
+  const w = compact ? 138 : 176, h = compact ? 26 : 30;
+  const cols = Math.max(1, Math.floor((width - 8) / (w + 4)));
+  const left = (width - cols * (w + 4) + 4) / 2;
+  const cells = [];
+  for (let y = 6; y + h <= height - 6; y += h + 4) {
+    for (let col = 0; col < cols; col++) {
+      const cell = { x: left + col * (w + 4), y, width: w, height: h };
+      if (!obstacles.some(o => overlaps(cell, o, 3))) cells.push(cell);
+    }
+  }
+  const free = cells.filter(cell => !full.some(l => overlaps(cell, l.rect, 3)));
+  // On very small screens reserve a separate cell for every title before
+  // spending any space on dates and topics.
+  const dense = free.length < retained.length;
+  const slots = dense ? cells : free;
+  // Give existing compact titles first choice of their cells.
+  retained.sort((a, b) => Number(small.has(b.id)) - Number(small.has(a.id)));
+  const result = dense ? [] : full;
+  for (const star of dense ? [...packed, ...retained] : retained) {
+    const old = prior.get(star.id);
+    const targetX = old ? star.x + old.offsetX : star.x - w / 2;
+    const targetY = old ? star.y + old.offsetY : star.y - h / 2;
+    let best = -1, distance = Infinity;
+    for (let i = 0; i < slots.length; i++) {
+      const cell = slots[i];
+      // Prefer short leaders, with a bias toward the previous cell to prevent jitter.
+      const dx = Math.min(Math.abs(cell.x - star.x), Math.abs(cell.x + w - star.x));
+      const dy = cell.y + h / 2 - star.y;
+      if (small.has(star.id) && old && cell.x === old.x && cell.y === old.y) {
+        best = i;
+        break;
+      }
+      const d = dx * dx + dy * dy + .5 * ((cell.x - targetX) ** 2 + (cell.y - targetY) ** 2);
+      if (d < distance) { best = i; distance = d; }
+    }
+    const rect = best >= 0 ? slots.splice(best, 1)[0] : {
+      x: Math.max(6, Math.min(width - w - 6, targetX)),
+      y: Math.max(6, Math.min(height - h - 6, targetY)), width: w, height: h,
+    };
+    result.push(placed(star, rect, true));
+  }
+  return result;
 }
-// Only this frame's packed stars can have labels. No exit queue or minimum dwell.
+
+// Remove a title immediately once its star is no longer projected.
 export function transitionStarLabels(previous, desired) {
   return desired.map(item => ({ ...item, leavingAt: null }));
 }
@@ -158,6 +216,7 @@ export function sameStarLabels(a, b) {
       (item, i) =>
         item.id === b[i].id &&
         item.leavingAt === b[i].leavingAt &&
+        item.condensed === b[i].condensed &&
         !!item.labelPlacement === !!b[i].labelPlacement &&
         (item.labelPlacement && b[i].labelPlacement
           ? item.labelPlacement.x === b[i].labelPlacement.x && item.labelPlacement.y === b[i].labelPlacement.y &&

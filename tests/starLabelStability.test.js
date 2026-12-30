@@ -199,7 +199,9 @@ test('a pointed star gets a readable slot even when all slots were occupied', ()
     const active = { id: 'active', x: 70, y: 100, titleStart: .6, readAt: .65 };
     const next = followStarLabels([...stars, active], previous, 1000, 900, compact, [], active.id, .25);
     assert.equal(next[0].id, active.id);
-    assert.ok(next.length <= limit);
+    for (const id of stars.map(s => s.id)) {
+      assert.ok(next.some(l => l.id === id), `missing previous id ${id}`);
+    }
   }
   const center = { id: 'center', x: 160, y: 220 };
   const [label] = followStarLabels([center], [], 320, 568, true, [], center.id, .1);
@@ -226,7 +228,9 @@ test('every title gets its reading slot in both directions without overlap', asy
       camera.lookAt(...pose.target);
       camera.updateMatrixWorld();
       const projected = stars.map(s => project(s, camera, width, height)).filter(Boolean);
+      const prior = labels;
       labels = followStarLabels(projected, labels, width, height, compact, [], null, progress);
+      for (const old of prior) if (projected.some(s => s.id === old.id)) assert.ok(labels.some(l => l.id === old.id));
       for (const star of stars.filter(s => s.readAt === progress))
         assert.ok(labels.some(l => l.id === star.id), width + ' missing ' + star.id);
       for (const [i, { rect: a }] of labels.entries())
@@ -235,4 +239,19 @@ test('every title gets its reading slot in both directions without overlap', asy
             a.y >= b.y + b.height || b.y >= a.y + a.height);
     }
   }
+});
+
+test('reversing across titleStart retains the title until its star leaves', () => {
+  const star = { id: 'a', x: 400, y: 300, titleStart: 0.5, readAt: 0.52, titleEnd: 0.6, visibility: 0.7, bandIndex: 1 };
+  // forward past titleStart: label appears
+  const labels1 = followStarLabels([star], [], 800, 600, false, [], null, 0.51);
+  assert.equal(labels1.length, 1);
+  assert.equal(labels1[0].id, 'a');
+  // reverse just before titleStart with same projected star: still displayed
+  const labels2 = followStarLabels([star], labels1, 800, 600, false, [], null, 0.499);
+  assert.equal(labels2.length, 1);
+  assert.equal(labels2[0].id, 'a');
+  // empty projected array: labels cleared
+  const labels3 = followStarLabels([], labels2, 800, 600, false, [], null, 0.499);
+  assert.deepEqual(labels3, []);
 });
