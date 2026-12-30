@@ -10,7 +10,6 @@ import {
   stepStarUpdateClock,
   readingLight,
   syncArticleStars,
-  articleAlpha,
   titleLight,
   STAR_NEAR,
   STAR_EDGE,
@@ -324,50 +323,64 @@ test("the first title is placed before it brightens and fades on the return trip
   assert.equal(titleLight({ ...star, bandIndex: 1 }, 0.11), 1);
 });
 
-test("articleAlpha returns visibility unchanged for unplanned articles", () => {
-  const star = { id: "a", visibility: 0.5 };
-  const result = articleAlpha(star, 0.1);
-  assert.equal(result, 0.5);
+test("planned article star survives beyond readAt and back to start", () => {
+  const indices = new Map([["a", 0]]);
+  const alphas = new Float32Array(1);
+  const star = { id: "a", visibility: 1, readAt: 0.5, plan: { unit: 0.03 } };
+  const stars = [star];
+
+  // At readAt, star should be visible
+  syncArticleStars(stars, 0.5, indices, alphas);
+  assert.equal(stars.length, 1);
+  assert.ok(alphas[0] > 0);
+
+  // Beyond readAt, star should still be visible (visibility not readAt-based)
+  syncArticleStars(stars, 0.6, indices, alphas);
+  assert.equal(stars.length, 1);
+  assert.equal(alphas[0], 1);
+
+  // Way past readAt, star should still be visible
+  syncArticleStars(stars, 1.0, indices, alphas);
+  assert.equal(stars.length, 1);
+  assert.ok(alphas[0] > 0);
+
+  // Back to start, star should still be visible (reverse trip uses 0.2 for opening)
+  syncArticleStars(stars, 0.2, indices, alphas);
+  assert.equal(stars.length, 1);
+  assert.equal(alphas[0], 1);
 });
 
-test("articleAlpha returns visibility unchanged for articles without finite readAt", () => {
-  const star = { id: "a", visibility: 0.7, plan: { unit: 0.05 } };
-  const result = articleAlpha(star, 0.1);
-  assert.equal(result, 0.7);
+test("stars with visibility zero are removed regardless of readAt proximity", () => {
+  const indices = new Map([["a", 0]]);
+  const alphas = new Float32Array(1);
+  const star = { id: "a", visibility: 0, readAt: 0.5 };
+  const stars = [star];
+
+  // Star with visibility 0 should be removed even at readAt
+  syncArticleStars(stars, 0.5, indices, alphas);
+  assert.equal(stars.length, 0);
+  assert.equal(alphas[0], 0);
 });
 
-test("articleAlpha returns full brightness at own readAt", () => {
-  const star = { id: "a", visibility: 1, plan: { unit: 0.03 }, readAt: 0.5 };
-  const result = articleAlpha(star, 0.5);
-  assert.equal(result, 1);
-});
-
-test("articleAlpha fades gradually before and after readAt", () => {
-  const star = { id: "a", visibility: 1, plan: { unit: 0.03 }, readAt: 0.5 };
-  const before = articleAlpha(star, 0.47);
-  const after = articleAlpha(star, 0.53);
-  assert.ok(before < 1);
-  assert.ok(after < 1);
-  assert.ok(Math.abs(before - after) < 0.01);
-  assert.ok(before > 0);
-  assert.ok(after > 0);
-});
-
-test("syncArticleStars removes stars in both directions", () => {
+test("click list and alphas preserved until visibility goes zero", () => {
   const indices = new Map([["a", 0], ["b", 1]]);
   const alphas = new Float32Array(2);
-  const stars = [
-    { id: "a", visibility: 1, plan: { unit: 0.03 }, readAt: 0.5 },
-    { id: "b", visibility: 1, plan: { unit: 0.03 }, readAt: 0.5 },
+
+  // Both stars visible
+  const stars1 = [
+    { id: "a", visibility: 1, readAt: 0.3 },
+    { id: "b", visibility: 1, readAt: 0.7 },
   ];
-  syncArticleStars(stars, 0.5, indices, alphas);
-  assert.equal(stars.length, 2);
+  syncArticleStars(stars1, 0.5, indices, alphas);
+  assert.equal(stars1.length, 2);
   assert.ok(alphas[0] > 0);
   assert.ok(alphas[1] > 0);
-  for (const progress of [0.44, 0.56]) {
-    const copy = [...stars];
-    syncArticleStars(copy, progress, indices, alphas);
-    assert.equal(copy.length, 0);
-    assert.deepEqual([...alphas], [0, 0]);
-  }
+
+  // One star becomes invisible
+  const stars2 = [{ id: "a", visibility: 1, readAt: 0.3 }, { id: "b", visibility: 0, readAt: 0.7 }];
+  syncArticleStars(stars2, 0.5, indices, alphas);
+  assert.equal(stars2.length, 1);
+  assert.equal(stars2[0].id, "a");
+  assert.ok(alphas[0] > 0);
+  assert.equal(alphas[1], 0);
 });

@@ -282,3 +282,18 @@ export function approachingStarLabel(labels, pointer, currentId, compact = false
     .sort((a,b) => a.distance-b.distance)[0];
   return nearest && nearest.distance <= (compact ? 28 : 48) ? nearest.id : null;
 }
+
+export function deferLabelMoves(previous, desired, now) {
+  const old = new Map(previous.map(l => [l.id, l]));
+  return desired.map(item => {
+    const prev = old.get(item.id);
+    if (!prev) return item;
+    const stable = prev.condensed === item.condensed && (item.condensed
+      ? prev.rect.x === item.rect.x && prev.rect.y === item.rect.y
+      : prev.labelPlacement.offsetX === item.labelPlacement.offsetX && prev.labelPlacement.offsetY === item.labelPlacement.offsetY);
+    if (stable) return item;
+    const pendingSince = prev.pendingSince ?? now;
+    if (now - pendingSince < .16) return { ...prev, pendingSince };
+    return item;
+  });
+}

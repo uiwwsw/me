@@ -1,3 +1,8 @@
+import { createScrollSmoothing, stepScrollSmoothing } from "./scrollSmoothing.js";
+
+// Reach 90% of a new placement in about 520 ms.
+const OMEGA = 7.5;
+
 // Preserve full sub-pixel precision. Cache exact numeric values, so only
 // unchanged SVG attributes are skipped (no throttling or visual quantization).
 export function updateDepthConnector(record,camera,size,compact,point,delta,reducedMotion) {
@@ -14,17 +19,26 @@ export function updateDepthConnector(record,camera,size,compact,point,delta,redu
   // Ease changes to the layout only. Camera movement stays in sync with the star.
   const targetX = relative ? -offsetX : -anchor.x;
   const targetY = relative ? -offsetY : -anchor.y;
-  const blend = reducedMotion || !Number.isFinite(delta) ? 1 : 1 - Math.exp(-22 * delta);
-  const ease = (from, to) => !Number.isFinite(from) || blend === 1 || Math.abs(to-from) < .1
-    ? to : from + (to-from) * blend;
-  const fromX = relative ? previous.x : previous.x - screenX;
-  const fromY = relative ? previous.y : previous.y - screenY;
-  const x = relative ? ease(previous.x, targetX) : screenX + ease(previous.fixedX ?? fromX, targetX);
-  const y = relative ? ease(previous.y, targetY) : screenY + ease(previous.fixedY ?? fromY, targetY);
-  previous.fixedX = relative ? undefined : x - screenX;
-  previous.fixedY = relative ? undefined : y - screenY;
+  const snap = reducedMotion || !Number.isFinite(delta) || delta <= 0;
+  const baseX = relative ? 0 : screenX;
+  const baseY = relative ? 0 : screenY;
+  if (!previous.motionX) {
+    previous.motionX = createScrollSmoothing(targetX);
+    previous.motionY = createScrollSmoothing(targetY);
+  } else if (previous.relative !== relative) {
+    // Switch coordinate systems at the rendered position, keeping velocity.
+    previous.motionX.value = previous.x - baseX;
+    previous.motionY.value = previous.y - baseY;
+  }
+  previous.relative = relative;
+  let x = baseX + stepScrollSmoothing(previous.motionX, targetX, delta, snap, OMEGA);
+  let y = baseY + stepScrollSmoothing(previous.motionY, targetY, delta, snap, OMEGA);
   const width=item.rect?.width ?? (compact?156:198);
   const height=item.rect?.height ?? (compact?72:82);
+  if (record.keepInView && item.rect) {
+    x = Math.max(screenX - size.width + width + 4, Math.min(screenX - 4, x));
+    y = Math.max(screenY - size.height + height + 4, Math.min(screenY - 4, y));
+  }
   const x2=x<width/2?0:width, y2=Math.max(0,Math.min(height,y));
   let writes=0;
   const root = line.parentElement?.parentElement;
