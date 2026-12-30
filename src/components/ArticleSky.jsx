@@ -8,6 +8,7 @@ import { advanceAmbientTime } from "../utils/ambientMotion.js";
 import {
   clamp,
   TOPICS,
+  FLIGHT_DEPTH,
 } from "../utils/observatory.js";
 import {
   nearbyStars,
@@ -16,6 +17,7 @@ import {
   transitionStarLabels,
   sameStarLabels,
   approachingStarLabel,
+  deferLabelMoves,
 } from "../utils/starSelection.js";
 import {
   createStarProjectionBuffer,
@@ -350,7 +352,7 @@ export default function ArticleSky({
       setHovered(null);
     }
     // Use the actual camera depth, not its scroll target, during a flight.
-    const viewProgress = clamp((32 + sector.origin[2] - camera.position.z) / 160);
+    const viewProgress = clamp((32 + sector.origin[2] - camera.position.z) / FLIGHT_DEPTH);
     const light = readingLight(viewProgress);
     const plan = articles[0]?.plan;
     uniforms.uProgress.value = viewProgress;
@@ -413,7 +415,8 @@ export default function ArticleSky({
       ? followStarLabels(projected, labelState.current, size.width, size.height, compact,
           readSkyObstacles(gl.domElement.closest(".observatory"), gl.domElement.getBoundingClientRect()), activeId, viewProgress)
       : [];
-    const next = transitionStarLabels(labelState.current, visible);
+    const deferred = reducedMotion ? visible : deferLabelMoves(labelState.current, visible, tick.now);
+    const next = transitionStarLabels(labelState.current, deferred);
     labelState.current = next;
     setLabels((previous) => (sameStarLabels(previous, next) ? previous : next));
     } finally { profile?.end(profileStart); }

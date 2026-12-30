@@ -3,7 +3,7 @@ import { updateDepthConnector } from '../src/utils/depthConnector.js';
 import { PerspectiveCamera, Vector3 } from 'three';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { packStarLabels, createStarLabelMemory, transitionStarLabels, approachingStarLabel, followStarLabels, nearbyStars, labelEdgeAlpha } from '../src/utils/starSelection.js';
+import { packStarLabels, createStarLabelMemory, transitionStarLabels, approachingStarLabel, followStarLabels, deferLabelMoves, nearbyStars, labelEdgeAlpha } from '../src/utils/starSelection.js';
 
 test('an active label keeps its placement and reserves its rectangle before new neighbors', () => {
   const active={id:'reading',x:400,y:300,offsetX:-210,offsetY:-82};
@@ -282,8 +282,25 @@ test('updateDepthConnector eases offsetX and snaps with reducedMotion', () => {
   record.item.labelPlacement.offsetX = -210;
   updateDepthConnector(record, camera, { width: 375, height: 812 }, false, new Vector3(), 1 / 60, false);
   const afterEase = -line.x1;
-  assert.ok(afterEase < 12 && afterEase > -210);
+  assert.ok(12 - afterEase > 0 && 12 - afterEase < 5);
+  for (let i = 0; i < 30; i++) {
+    updateDepthConnector(record, camera, { width: 375, height: 812 }, false, new Vector3(), 1 / 60, false);
+  }
+  assert.ok(line.x1 > 180 && line.x1 < 195);
   updateDepthConnector(record, camera, { width: 375, height: 812 }, false, new Vector3(), 1 / 60, true);
   assert.equal(line.x1, 210);
   assert.match(line.parentElement.parentElement.style.translate, /-210px/);
+});
+
+test('brief collisions cancel and only persistent moves are accepted', () => {
+  const a = { id: 'a', labelPlacement: { offsetX: 12, offsetY: 0 } };
+  const b = { ...a, id: 'b' };
+  const moved = { ...a, labelPlacement: { offsetX: -210, offsetY: 0 } };
+  const waiting = deferLabelMoves([a], [moved, b], 1);
+  assert.equal(waiting[0].labelPlacement, a.labelPlacement);
+  assert.equal(waiting[1], b);
+  const cancelled = deferLabelMoves(waiting, [a], 1.1);
+  assert.deepEqual(cancelled, [a]);
+  assert.equal(deferLabelMoves(cancelled, [moved], 1.17)[0].labelPlacement, a.labelPlacement);
+  assert.deepEqual(deferLabelMoves(waiting, [moved], 1.17), [moved]);
 });

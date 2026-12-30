@@ -25,22 +25,14 @@ export function titleLight(star, progress) {
   return smooth(titleEntrance(star), Math.min(star.titleStart + 0.006, star.readAt), progress);
 }
 
-// Use the same frame sample for the point, its connector and the title.
-export function articleAlpha(star, progress) {
-  const unit = star.plan?.unit;
-  const readAt = star.readAt;
-  if (!unit || !Number.isFinite(readAt)) return star.visibility;
-  const u = Math.min(0.046, Math.max(0.021, unit));
-  const fade = smooth(0.5 * u, 1.38 * u, Math.abs(progress - readAt));
-  return star.visibility * (1 - fade);
-}
+export function articleAlpha(star) { return star.visibility; }
 
 export function syncArticleStars(projected, progress, indices, alphas) {
   const light = readingLight(progress);
   alphas.fill(0);
   let count = 0;
   for (const star of projected) {
-    const alpha = articleAlpha(star, progress) * light;
+    const alpha = articleAlpha(star) * light;
     if (alpha < STAR_PICK_ALPHA) continue;
     alphas[indices.get(star.id)] = alpha;
     projected[count++] = star;

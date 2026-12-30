@@ -14,9 +14,10 @@ export const TOPICS = {
 };
 export const clamp = (value, min = 0, max = 1) =>
   Math.min(max, Math.max(min, value));
+export const FLIGHT_DEPTH = 280;
 export const EARTH_RADIUS = 12.3;
 export const earthPosition = (compact) =>
-  compact ? [14, 83, -186] : [22.4, 68, -166];
+  compact ? [14, 83, -FLIGHT_DEPTH - 26] : [22.4, 68, -FLIGHT_DEPTH - 6];
 export function seededRandom(seed) {
   let state = seed >>> 0;
   return () => {
@@ -109,7 +110,7 @@ export function filterCatalog(
 export function flightPose(progress, compact = false) {
   const p = clamp(progress);
   return {
-    position: [p * (compact ? 10 : 18), 50 + p * (compact ? 24 : 14), 32 - p * 160],
+    position: [p * (compact ? 10 : 18), 50 + p * (compact ? 24 : 14), 32 - p * FLIGHT_DEPTH],
     target: [
       (compact ? 5 : 0) * (1 - p) + earthPosition(compact)[0] * p,
       55 * (1 - p) + earthPosition(compact)[1] * p,
