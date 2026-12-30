@@ -58,10 +58,14 @@ const dustFragment = `
 const passingVertex = `
   attribute float aSize;
   attribute float aPhase;
+  uniform float uRush;
   uniform float uTravel;
   uniform float uTime;
   uniform float uPixelRatio;
   uniform float uOpacity;
+  varying vec2 vAxis;
+  varying float vTrail;
+  varying float vScale;
   varying vec3 vColor;
   varying float vAlpha;
   void main() {
@@ -70,7 +74,15 @@ const passingVertex = `
     vec4 view = viewMatrix * vec4(p, 1.);
     gl_Position = projectionMatrix * view;
     float range = max(1., -view.z);
-    gl_PointSize = clamp(aSize * 150. / range, 1.1, 9.) * uPixelRatio;
+    // Preserve the core size. Only peripheral stars leave a wake.
+    vec2 radial = gl_Position.xy / max(.01,gl_Position.w);
+    float edge = smoothstep(.22, .94, length(radial));
+    vTrail = abs(uRush) * edge * (1. - smoothstep(35., 115., range));
+    vec2 axis = view.xy / max(.001, length(view.xy));
+    vAxis = vec2(-axis.x, axis.y) * sign(uRush);
+    float size = clamp(aSize * 150. / range, 1.1, 9.);
+    vScale = 1. + 7.5 * vTrail;
+    gl_PointSize = size * vScale * uPixelRatio;
     // They rise out of the distance and are gone as they slip past.
     float far = 1. - smoothstep(${(PASSING_DEPTH * 0.5).toFixed(1)}, ${(PASSING_DEPTH * PASSING_AHEAD).toFixed(1)}, -depth);
     float near = smoothstep(1.5, 9., -view.z);
@@ -79,11 +91,18 @@ const passingVertex = `
   }
 `;
 const passingFragment = `
+  varying vec2 vAxis;
+  varying float vTrail;
+  varying float vScale;
   varying vec3 vColor;
   varying float vAlpha;
   void main() {
-    float radius = length(gl_PointCoord - .5) * 2.;
-    float light = pow(max(0., 1. - radius), 2.6);
+    vec2 p = (gl_PointCoord - .5) * (2. * vScale);
+    float along = dot(p, vAxis);
+    float across = length(p - vAxis * along);
+    float core = pow(max(0., 1. - length(p)), 2.6);
+    float tail = smoothstep(-.2, .3, along) * (1. - smoothstep(.3, vScale, along));
+    float light = core * (1. + .6 * vTrail) + .9 * vTrail * tail * exp(-14. * across * across);
     gl_FragColor = vec4(vColor, light * vAlpha);
     #include <colorspace_fragment>
   }
@@ -92,6 +111,7 @@ const passingFragment = `
 export default React.memo(function AmbientSpace({
   visitSeed = 0,
   paused,
+  reducedMotion,
   compact,
   journeyRef,
   assemblyRef,
@@ -114,6 +134,7 @@ export default React.memo(function AmbientSpace({
   );
   const passingUniforms = useMemo(
     () => ({
+      uRush: { value: 0 },
       uTravel: { value: 0 },
       uTime: { value: 0 },
       uPixelRatio: { value: 1 },
@@ -138,7 +159,13 @@ export default React.memo(function AmbientSpace({
     dustUniforms.uTime.value = time.current;
     dustUniforms.uOpacity.value = 1 - focus;
     dustUniforms.uPixelRatio.value = Math.min(gl.getPixelRatio(), 2);
-    passingUniforms.uTravel.value = journeyRef.current.distance * PASSING_TRAVEL;
+    const journey = journeyRef.current;
+    const rush = passingUniforms.uRush;
+    const speed = THREE.MathUtils.clamp(journey.velocity * 5, -1, 1);
+    rush.value = paused || reducedMotion || focus > 0 || journey.jumped
+      ? 0 : THREE.MathUtils.damp(rush.value, speed, 9, Math.min(delta, .05));
+    if (Math.abs(rush.value) < .001 && Math.abs(speed) < .001) rush.value = 0;
+    passingUniforms.uTravel.value = journey.distance * (reducedMotion ? 520 : PASSING_TRAVEL);
     passingUniforms.uTime.value = time.current;
     passingUniforms.uPixelRatio.value = dustUniforms.uPixelRatio.value;
     // Nothing overtakes a traveller still standing on the Moon.

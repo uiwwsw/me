@@ -10,6 +10,7 @@ import {
   stepStarUpdateClock,
   readingLight,
   syncArticleStars,
+  articleAlpha,
   titleLight,
   STAR_NEAR,
   STAR_EDGE,
@@ -321,4 +322,52 @@ test("the first title is placed before it brightens and fades on the return trip
   assert.ok(forward.every((value, i) => !i || value > forward[i - 1]));
   assert.deepEqual(ramp.reverse().map(sample), forward.reverse());
   assert.equal(titleLight({ ...star, bandIndex: 1 }, 0.11), 1);
+});
+
+test("articleAlpha returns visibility unchanged for unplanned articles", () => {
+  const star = { id: "a", visibility: 0.5 };
+  const result = articleAlpha(star, 0.1);
+  assert.equal(result, 0.5);
+});
+
+test("articleAlpha returns visibility unchanged for articles without finite readAt", () => {
+  const star = { id: "a", visibility: 0.7, plan: { unit: 0.05 } };
+  const result = articleAlpha(star, 0.1);
+  assert.equal(result, 0.7);
+});
+
+test("articleAlpha returns full brightness at own readAt", () => {
+  const star = { id: "a", visibility: 1, plan: { unit: 0.03 }, readAt: 0.5 };
+  const result = articleAlpha(star, 0.5);
+  assert.equal(result, 1);
+});
+
+test("articleAlpha fades gradually before and after readAt", () => {
+  const star = { id: "a", visibility: 1, plan: { unit: 0.03 }, readAt: 0.5 };
+  const before = articleAlpha(star, 0.47);
+  const after = articleAlpha(star, 0.53);
+  assert.ok(before < 1);
+  assert.ok(after < 1);
+  assert.ok(Math.abs(before - after) < 0.01);
+  assert.ok(before > 0);
+  assert.ok(after > 0);
+});
+
+test("syncArticleStars removes stars in both directions", () => {
+  const indices = new Map([["a", 0], ["b", 1]]);
+  const alphas = new Float32Array(2);
+  const stars = [
+    { id: "a", visibility: 1, plan: { unit: 0.03 }, readAt: 0.5 },
+    { id: "b", visibility: 1, plan: { unit: 0.03 }, readAt: 0.5 },
+  ];
+  syncArticleStars(stars, 0.5, indices, alphas);
+  assert.equal(stars.length, 2);
+  assert.ok(alphas[0] > 0);
+  assert.ok(alphas[1] > 0);
+  for (const progress of [0.44, 0.56]) {
+    const copy = [...stars];
+    syncArticleStars(copy, progress, indices, alphas);
+    assert.equal(copy.length, 0);
+    assert.deepEqual([...alphas], [0, 0]);
+  }
 });

@@ -5,9 +5,8 @@ import { seededRandom } from "./observatory.js";
 // journey advances, so how fast they pass is how fast the page is scrolled.
 export const PASSING_DEPTH = 150;
 export const PASSING_AHEAD = 0.86;
-// World units the field slides for the whole trip, a few times the real
-// distance flown: near lights cross the frame while far ones barely move.
-export const PASSING_TRAVEL = 520;
+// Normal motion travel speed for passing stars.
+export const PASSING_TRAVEL = 700;
 export const passingBudget = (compact) => (compact ? 200 : 400);
 // Real star colours, hot to cool. Most are white; a few are plainly tinted.
 const CLASSES = [
