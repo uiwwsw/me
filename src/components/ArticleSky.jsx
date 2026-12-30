@@ -374,7 +374,9 @@ export default function ArticleSky({
       // A reversal can dim the star, but must not replay the title entrance backwards.
       record.previous.reveal = Math.max(record.previous.reveal ?? 0, pinned ? 1 : titleLight(record.item, viewProgress));
       const brightness = buffers.visibility[articleIndices.get(id)] || 0;
-      const alpha = (pinned && brightness ? 1 : brightness) * uniforms.uOpacity.value * record.previous.reveal;
+      // Multiply callout alpha by distanceAlpha (skip for pinned/navigation)
+      const distanceAlpha = pinned || navigation?.id === id ? 1 : record.previous.distanceAlpha ?? 1;
+      const alpha = (pinned && brightness ? 1 : brightness) * uniforms.uOpacity.value * record.previous.reveal * distanceAlpha;
       const root = record.line.parentElement?.parentElement;
       if (root && record.alpha !== alpha) {
         root.style.setProperty("--star-alpha", String(alpha));

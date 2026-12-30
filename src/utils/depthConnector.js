@@ -3,6 +3,17 @@ import { createScrollSmoothing, stepScrollSmoothing } from "./scrollSmoothing.js
 // Reach 90% of a new placement in about 520 ms.
 const OMEGA = 7.5;
 
+// Smoothstep opacity from 1 at minLen to 0.06 at maxLen.
+// compact: 90px -> 235px, desktop: 120px -> 320px
+export function connectorOpacity(length, compact) {
+  const minLen = compact ? 90 : 120;
+  const maxLen = compact ? 235 : 320;
+  const t = Math.min(1, Math.max(0, (length - minLen) / (maxLen - minLen)));
+  // smoothstep: 3t^2 - 2t^3
+  const smooth = t * t * (3 - 2 * t);
+  return 1 - smooth * 0.94; // 1 at t=0, 0.06 at t=1
+}
+
 // Preserve full sub-pixel precision. Cache exact numeric values, so only
 // unchanged SVG attributes are skipped (no throttling or visual quantization).
 export function updateDepthConnector(record,camera,size,compact,point,delta,reducedMotion) {
@@ -40,6 +51,16 @@ export function updateDepthConnector(record,camera,size,compact,point,delta,redu
     y = Math.max(screenY - size.height + height + 4, Math.min(screenY - 4, y));
   }
   const x2=x<width/2?0:width, y2=Math.max(0,Math.min(height,y));
+  // Compute connector opacity based on actual line length after clamp
+  const length = Math.hypot(x - x2, y - y2);
+  const targetAlpha = connectorOpacity(length, compact);
+  if (!Number.isFinite(previous.distanceAlpha)) previous.distanceAlpha = targetAlpha;
+  if (snap || Math.abs(previous.distanceAlpha - targetAlpha) < 0.001) {
+    previous.distanceAlpha = targetAlpha;
+  } else {
+    const factor = -Math.expm1(-12 * Math.min(delta, 0.05));
+    previous.distanceAlpha += (targetAlpha - previous.distanceAlpha) * factor;
+  }
   let writes=0;
   const root = line.parentElement?.parentElement;
   if (root && (x !== previous.x || y !== previous.y)) {

@@ -188,11 +188,26 @@ export function followStarLabels(projected, previous, width, height, compact, ob
     let best = -1, distance = Infinity;
     for (let i = 0; i < slots.length; i++) {
       const cell = slots[i];
-      // Prefer short leaders, with a bias toward the previous cell to prevent jitter.
       const dx = Math.min(Math.abs(cell.x - star.x), Math.abs(cell.x + w - star.x));
       const dy = cell.y + h / 2 - star.y;
       if (small.has(star.id) && old && cell.x === old.x && cell.y === old.y) {
         best = i;
+        // Keep the current cell unless a much shorter line is possible.
+        const lengthTo = r => Math.hypot(
+          Math.min(Math.abs(r.x - star.x), Math.abs(r.x + w - star.x)),
+          Math.max(0, r.y - star.y, star.y - r.y - h),
+        );
+        const currentLength = lengthTo(cell);
+        if (star.id !== activeId && currentLength > (compact ? 155 : 205)) {
+          let limit = currentLength - (compact ? 55 : 75);
+          for (let j = 0; j < slots.length; j++) {
+            const candidate = slots[j];
+            const length = lengthTo(candidate);
+            if (length >= limit || owners.some(o => o.condensed && o.rect.x === candidate.x && o.rect.y === candidate.y)) continue;
+            best = j;
+            limit = length;
+          }
+        }
         break;
       }
       const d = dx * dx + dy * dy + .5 * ((cell.x - targetX) ** 2 + (cell.y - targetY) ** 2);

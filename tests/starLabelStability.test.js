@@ -304,3 +304,14 @@ test('brief collisions cancel and only persistent moves are accepted', () => {
   assert.equal(deferLabelMoves(cancelled, [moved], 1.17)[0].labelPlacement, a.labelPlacement);
   assert.deepEqual(deferLabelMoves(waiting, [moved], 1.17), [moved]);
 });
+
+test('condensed star with real grid cell prefers shorter line', () => {
+  const width = 375, height = 812;
+  const compact = true;
+  const rect = { x: 47.5, y: 96, width: 138, height: 26 };
+  const oldLabel = { id: 1, condensed: true, rect, labelPlacement: { ...rect, offsetX: -12, offsetY: 0 } };
+  const place = (y, active=null) => followStarLabels([{id:1,x:59.5,y}], [oldLabel], width, height, compact, [], active, .2)[0].rect;
+  assert.deepEqual(place(104), rect);
+  assert.deepEqual(place(600, 1), rect);
+  assert.ok(place(600).y > 500);
+});
