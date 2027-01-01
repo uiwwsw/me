@@ -85,13 +85,13 @@ test('early depth rejection preserves the previous visibility and exact projecte
   }
 });
 
-test("titles and connectors have no independent animation or delay", () => {
+test("titles and connectors have no independent motion or opacity delay", () => {
   const css = fs.readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
   const sky = fs.readFileSync(new URL("../src/components/ArticleSky.jsx", import.meta.url), "utf8");
   const rules = css.slice(css.indexOf(".star-label {"), css.indexOf(".star-invitation {"));
   const arrival = ".article-callout {\n    animation: title-arrival 240ms ease-out;\n  }";
   assert.ok(rules.includes(arrival));
-  assert.doesNotMatch(rules.replace(arrival, ""), /animation:|transition:/);
+  assert.doesNotMatch(rules.replace(arrival, "").replace("transition: background-color 280ms ease, box-shadow 280ms ease;", ""), /animation:|transition:/);
   assert.match(rules, /@keyframes title-arrival\s*\{\s*from \{ opacity: 0; \}\s*\}/);
   assert.doesNotMatch(sky, /LABEL_FADE_SECONDS|suppressUntil|journey.skipping/);
   assert.ok(sky.includes("--star-alpha"));

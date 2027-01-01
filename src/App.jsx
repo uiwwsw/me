@@ -126,6 +126,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
   const [year, setYear] = useState("all");
   const [page, setPage] = useState(0);
   const [nearby, setNearby] = useState([]);
+  const [readingStar, setReadingStar] = useState(null);
   const [diagnosticsStats, setDiagnosticsStats] = useState("");
   const [ambientStats, setAmbientStats] = useState("");
   const [pageHidden, setPageHidden] = useState(false);
@@ -595,8 +596,11 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
     [sector.articles, plan, stage.station],
   );
   const lastStation = useRef(null);
+  const lastReading = useRef(null);
   if (station) lastStation.current = station;
+  if (readingStar) lastReading.current = readingStar;
   const stationShown = lastStation.current;
+  const captionStar = lastReading.current;
   const stationVisible = station && !stage.opening && !stage.rising && !stage.arrived;
   const dismissNavigation = () => {
     if (navigation && !navigation.moving) setNavigation(null);
@@ -661,6 +665,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
                 articles={sector.articles}
                 sector={sector}
                 onNearby={showNearby}
+                onReadingFocus={setReadingStar}
                 diagnostics={
                   import.meta.env.DEV &&
                   (initialParams.has("stress") || initialParams.has("ambient"))
@@ -710,6 +715,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
       {cinematic && (
         <>
           <div className="opening-veil" aria-hidden="true" />
+          <span aria-hidden="true" className="opening-star" />
           <p className="chapter chapter-liftoff" aria-hidden="true">
             달을 떠나 지구로.
             <br />
@@ -718,6 +724,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
           {openingActive && (
             <>
               <p className="opening-scroll-cue" aria-hidden={stage.begun || undefined}>
+                <strong>별 하나에 글 한 편</strong>
                 {touchControls ? "화면을 위로 밀어 내려가 보세요" : "아래로 스크롤해 보세요"}
               </p>
               <button
@@ -727,7 +734,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
                   beginJourney();
                 }}
               >
-                별로 바로 가기
+                최근 글부터 보기
               </button>
             </>
           )}
@@ -795,7 +802,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
             href={articlePath(latestEssay)}
             onClick={(event) => followArticle(event, latestEssay)}
           >
-            <small>가장 최근에 쓴 글</small>
+            <small>최근 에세이</small>
             <strong>{latestEssay.title}</strong>
           </a>
         )}
@@ -856,6 +863,12 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
         </div>
       )}
 
+      {captionStar && !panel && !selected && !guideVisible && !navigation && !stage.arrived && !stage.opening && !sceneError && !stationVisible && !highlighted && (
+        <aside className="reading-caption" aria-hidden="true" data-shown={readingStar ? "" : undefined}>
+          <small>{captionStar.stationIndex + 1} / {plan.stations.length}　·　{captionStar.publishedAt?.slice(0,10).replaceAll("-", ".")}</small>
+          {(captionStar.condensed || captionStar.title.length > (compact ? 27 : 32)) && <strong>{captionStar.title}</strong>}
+        </aside>
+      )}
       <footer className="flight-deck">
         <div className="flight-controls">
           <span className="flight-end">{home ? "달" : "성운"}</span>

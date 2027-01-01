@@ -12,6 +12,9 @@ import {
   readStage,
   screensAt,
   stepJourney,
+  trackToScreens,
+  screensToTrack,
+  SCROLL_PACE,
 } from "../src/utils/journeyTimeline.js";
 import { planStations } from "../src/utils/depthBands.js";
 import { SIGNAL_DISTANCE } from "../src/utils/secretSignal.js";
@@ -273,4 +276,18 @@ test("the picture follows the page closely and settles without help", () => {
   // The page stops: so does the picture, within half a second.
   for (let frame = 0; frame < 45; frame++) stepJourney(journey, target, 1 / 60);
   assert.ok(Math.abs(journey.screens - target) < 0.02);
+});
+
+test("trackToScreens guards negative scroll and round-trips with screensToTrack", () => {
+  for (const capacity of [1, 2, 4]) {
+    const layout = journeyLayout({ plan: planStations(68, capacity) });
+    assert.ok(Math.abs(screensToTrack(layout, layout.stations[0].arrive) * SCROLL_PACE - 2.8) < 1e-6);
+    for (let i = 0; i <= 100; i++) {
+      const p = layout.track * i / 100;
+      assert.ok(Math.abs(screensToTrack(layout, trackToScreens(layout, p)) - p) < 1e-6);
+    }
+  }
+  const noOpening = journeyLayout({ opening: false });
+  assert.equal(trackToScreens(noOpening, -0.1), 0);
+  assert.equal(trackToScreens(noOpening, 1), 1);
 });

@@ -7,7 +7,9 @@ import {
   SCROLL_PACE,
   readStage,
   screensAt,
+  screensToTrack,
   stepJourney,
+  trackToScreens,
 } from "../utils/journeyTimeline.js";
 
 const useIsomorphicLayoutEffect =
@@ -35,7 +37,9 @@ export function useJourney({ plan, opening, rise, signal, reducedMotion }) {
 
   const readTarget = useCallback(() => {
     const max = maxScroll();
-    return max > 0 ? (window.scrollY / max) * ref.current.layout.total : 0;
+    const layout = ref.current.layout;
+    const p = max > 0 ? (window.scrollY / max) * layout.track : 0;
+    return trackToScreens(layout, p);
   }, []);
   const step = useCallback((delta) => {
     const journey = ref.current;
@@ -60,7 +64,7 @@ export function useJourney({ plan, opening, rise, signal, reducedMotion }) {
   }, []);
   const place = useCallback((screens, immediate = true) => {
     const journey = ref.current;
-    window.scrollTo(0, (screens / journey.layout.total) * maxScroll());
+    window.scrollTo(0, (screensToTrack(journey.layout, screens) / journey.layout.track) * maxScroll());
     if (immediate) journey.immediate = true;
   }, []);
   // mode: "smooth" follows the path, "cut" dips to black for long jumps,
@@ -71,8 +75,10 @@ export function useJourney({ plan, opening, rise, signal, reducedMotion }) {
     const to = typeof position === "number"
       ? position : screensAt(journey.layout, position);
     const from = readTarget();
-    const span = Math.abs(to - from);
-    if (quiet.current || mode === "instant" || span < 0.01) {
+    const physicalTo = screensToTrack(journey.layout, to);
+    const physicalFrom = screensToTrack(journey.layout, from);
+    const physicalSpan = Math.abs(physicalTo - physicalFrom);
+    if (quiet.current || mode === "instant" || physicalSpan < 0.01) {
       place(to);
       onDone?.(true);
       return;
@@ -82,7 +88,7 @@ export function useJourney({ plan, opening, rise, signal, reducedMotion }) {
       motion.current.done = null;
       onDone?.(true);
     };
-    if (mode === "cut" || span > 4) {
+    if (mode === "cut" || physicalSpan > 4) {
       document.documentElement.dataset.cut = "";
       motion.current.timer = setTimeout(() => {
         place(to);
@@ -94,7 +100,7 @@ export function useJourney({ plan, opening, rise, signal, reducedMotion }) {
       }, 200);
       return;
     }
-    const duration = 620 + span * 260;
+    const duration = 620 + physicalSpan * 260;
     let began;
     const tick = (now) => {
       began ??= now;
@@ -110,7 +116,7 @@ export function useJourney({ plan, opening, rise, signal, reducedMotion }) {
   }, [cancel, place, readTarget]);
   const nudge = useCallback((distance) => {
     const journey = ref.current;
-    window.scrollBy(0, (distance * 11 / journey.layout.total) * maxScroll());
+    window.scrollBy(0, (distance * 11 / journey.layout.track) * maxScroll());
   }, []);
 
   // A different track length keeps the traveller where they were.
@@ -119,11 +125,11 @@ export function useJourney({ plan, opening, rise, signal, reducedMotion }) {
     if (journey.layout === layout) return;
     const position = journeyAt(journey.layout, journey.target);
     journey.layout = layout;
-    document.documentElement.style.setProperty("--journey-screens", layout.total * SCROLL_PACE);
+    document.documentElement.style.setProperty("--journey-screens", layout.track * SCROLL_PACE);
     place(screensAt(layout, position));
   }, [layout, place]);
   useIsomorphicLayoutEffect(() => {
-    document.documentElement.style.setProperty("--journey-screens", ref.current.layout.total * SCROLL_PACE);
+    document.documentElement.style.setProperty("--journey-screens", ref.current.layout.track * SCROLL_PACE);
   }, []);
   useEffect(() => {
     let frame;

@@ -520,6 +520,19 @@ html[data-cut] .observatory::after {
   --logo-dy: calc(50vh - 64px);
   --logo-enlarge: 3;
 }
+.opening-star {
+  position: absolute;
+  z-index: 19;
+  top: 0;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--earth);
+  box-shadow: 0 0 9px #a6d7ff, 0 0 30px #75b9ff;
+  pointer-events: none;
+  opacity: 0;
+}
 .opening-veil {
   position: absolute;
   inset: 0;
@@ -557,6 +570,14 @@ html[data-cut] .observatory::after {
   font-size: 15px;
   font-weight: 500;
   letter-spacing: -0.01em;
+}
+.opening-scroll-cue strong {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 7px;
+  color: white;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
 }
 .opening-skip {
   position: absolute;
@@ -790,9 +811,19 @@ html[data-cut] .observatory::after {
   fill: white;
   filter: drop-shadow(0 0 4px var(--star-color));
 }
+.article-callout.is-reading-star .star-label {
+  background-color: rgba(14, 32, 54, 0.52);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--star-color) 50%, transparent);
+}
+.is-reading-star .star-connector circle {
+  filter: drop-shadow(0 0 8px var(--star-color));
+}
 @media (prefers-reduced-motion: no-preference) {
   .article-callout {
     animation: title-arrival 240ms ease-out;
+  }
+  .article-callout .star-label {
+    transition: background-color 280ms ease, box-shadow 280ms ease;
   }
 }
 @keyframes title-arrival {
@@ -866,6 +897,46 @@ html[data-cut] .observatory::after {
   pointer-events: none;
   text-shadow: 0 1px 14px #000;
 }
+.reading-caption {
+  position: absolute;
+  z-index: 10;
+  left: var(--edge);
+  right: var(--edge);
+  bottom: max(22px, env(safe-area-inset-bottom));
+  pointer-events: none;
+  text-align: left;
+  max-width: 540px;
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+}
+.reading-caption[data-shown] {
+  opacity: 1;
+}
+.reading-caption small {
+  display: block;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: #a6d7ff;
+}
+.reading-caption strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: #fff;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  max-height: 42px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reading-caption {
+    transition: opacity 220ms ease;
+  }
+}
 .star-navigation-status > span {
   display: block;
   font-size: 13px;
@@ -915,6 +986,20 @@ html[data-cut] .observatory::after {
 }
 .observatory:has(.flight-slider input:focus-visible) .filter-status {
   bottom: calc(max(18px, env(safe-area-inset-bottom)) + 52px);
+}
+@media (max-height: 480px) {
+  .reading-caption {
+    display: none;
+  }
+}
+.observatory:has(.flight-controls :focus-visible) .reading-caption {
+  display: none;
+}
+@media (min-height: 481px) {
+  .flight-deck:not(:has(.flight-controls :focus-visible)):not(.has-no-scene):not(:has(.sector-select)) {
+    min-height: 94px;
+    pointer-events: none;
+  }
 }
 .scene-diagnostics {
   position: absolute;

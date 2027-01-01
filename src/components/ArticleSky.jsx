@@ -1,5 +1,7 @@
 import { updateDepthConnector } from "../utils/depthConnector.js";
 import { createSkyProfile } from "../utils/skyProfile.js";
+import { chooseReadingStar, stepReadingFocus, readingWeight } from "../utils/readingFocus.js";
+import { updateOpeningStar } from "../utils/openingStar.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
@@ -189,6 +191,7 @@ export default function ArticleSky({
   onSeek,
   navigation,
   onNearby,
+  onReadingFocus,
   inputRef,
   compact,
   reducedMotion,
@@ -202,6 +205,7 @@ export default function ArticleSky({
   const [labels, setLabels] = useState([]);
   React.useLayoutEffect(() => profile?.labelCommit(), [labels, profile]);
   const labelState = useRef([]);
+  const attention = useRef({});
   const [hovered, setHovered] = useState(null);
   const candidates = useRef([]);
   const events = useRef({});
@@ -225,6 +229,7 @@ export default function ArticleSky({
     setHovered(null);
   }, [selected, labelInteraction]);
   const connectorRefs = useRef(new Map());
+  const openingStar = useRef(null);
   const connectorPoint = useMemo(() => new THREE.Vector3(), []);
   const updateClock = useRef(createStarUpdateClock());
   const frames = useRef(0);
@@ -313,6 +318,11 @@ export default function ArticleSky({
     const journey = journeyRef.current;
     const progress = clamp(journey.distance);
     const focus = journey.focus;
+    if (journey.layout.opening && !reducedMotion) {
+      if (!openingStar.current?.isConnected && journey.distance < .14)
+        openingStar.current = gl.domElement.closest(".observatory")?.querySelector(".opening-star");
+      updateOpeningStar(openingStar.current, journey, articles[0], camera, size, connectorPoint);
+    }
     const profileStart=profile?.begin(progress > .12 && !selected) ?? null;
     try {
     const detail = clamp((progress - 0.035) / 0.09);
@@ -369,6 +379,18 @@ export default function ArticleSky({
     syncArticleStars(projected, viewProgress, articleIndices, buffers.visibility);
     if (visibilityRef.current) visibilityRef.current.needsUpdate = true;
     candidates.current = projected;
+    const active = keyboardLabel.current || pointerLabel.current || navigation?.id;
+    const moving = !readable || Math.abs(journey.speed) > .08 || !!navigation?.moving;
+    const candidate = moving ? null : chooseReadingStar(labelState.current, viewProgress, size.width, size.height, active);
+    const focusId = stepReadingFocus(attention.current, candidate, delta, moving, reducedMotion);
+    const reading = focusId && buffers.visibility[articleIndices.get(focusId)] > .2
+      ? labelState.current.find(label => label.id === focusId) : null;
+    const featured = reading?.id ?? null;
+    if (attention.current.reported !== featured || attention.current.condensed !== reading?.condensed) {
+      attention.current.reported = featured;
+      attention.current.condensed = reading?.condensed;
+      onReadingFocus?.(reading || null);
+    }
     for (const [id, record] of connectorRefs.current) {
       const pinned = id === pointerLabel.current || id === keyboardLabel.current;
       // A reversal can dim the star, but must not replay the title entrance backwards.
@@ -376,8 +398,16 @@ export default function ArticleSky({
       const brightness = buffers.visibility[articleIndices.get(id)] || 0;
       // Multiply callout alpha by distanceAlpha (skip for pinned/navigation)
       const distanceAlpha = pinned || navigation?.id === id ? 1 : record.previous.distanceAlpha ?? 1;
-      const alpha = (pinned && brightness ? 1 : brightness) * uniforms.uOpacity.value * record.previous.reveal * distanceAlpha;
+      const weight = readingWeight(record.item, viewProgress, pinned || navigation?.id === id || featured === id, compact);
+      const target = weight * (featured && featured !== id && !pinned ? .76 : 1);
+      const prior = record.previous.weight ?? target;
+      record.previous.weight = reducedMotion || Math.abs(target-prior)<.001 ? target : prior+(target-prior)*(-Math.expm1(-9*delta));
+      const alpha = (pinned && brightness ? 1 : brightness) * uniforms.uOpacity.value * record.previous.reveal * distanceAlpha * record.previous.weight;
       const root = record.line.parentElement?.parentElement;
+      if (record.featured !== (featured === id)) {
+        record.featured = featured === id;
+        root?.classList.toggle("is-reading-star", featured === id);
+      }
       if (root && record.alpha !== alpha) {
         root.style.setProperty("--star-alpha", String(alpha));
         root.style.visibility = alpha ? "visible" : "hidden";
