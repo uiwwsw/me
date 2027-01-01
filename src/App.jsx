@@ -147,6 +147,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
     import.meta.env.DEV && initialParams.get("webgl") === "off",
   );
   const [panel, setPanel] = useState(null);
+  const starOriginRef = useRef(null);
   const [selected, setSelected] = useState(null);
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState("all");
@@ -342,6 +343,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
   }, []);
 
   const selectArticle = useCallback((article, preserveJourney = false) => {
+    if (!preserveJourney) starOriginRef.current = null;
     setGuideRequested(false);
     setNavigation(null);
     setSectorId(article.sectorId || "home");
@@ -368,7 +370,13 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
         setNavigation(arrived ? { id: article.id, title: article.title, moving: false } : null),
     });
   }, [seek]);
-  const selectSkyArticle = useCallback((article) => selectArticle(article, true), [selectArticle]);
+  const selectSkyArticle = useCallback((article) => {
+    const label = Array.from(document.querySelectorAll('.star-label[data-article-star]'))
+      .find(el => el.dataset.articleStar === String(article.id));
+    const rect = (label?.parentElement?.querySelector('circle') ?? label)?.getBoundingClientRect();
+    starOriginRef.current = rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, color: article.color } : null;
+    selectArticle(article, true);
+  }, [selectArticle]);
   const followArticle = (event, article) => {
     if (!plainNavigation(event)) return;
     const loadedArticle = articles.find((item) => item.id === article.id);
@@ -1053,6 +1061,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
           title={selected.title}
           onClose={closePanel}
           className="reading-panel"
+          origin={!reducedMotion && preserveView.current ? starOriginRef.current : null}
         >
           <div className="reading-meta">
             <span style={{ color: selected.color }}>

@@ -18,6 +18,15 @@ const CLASSES = [
   [1.0, 0.6, 0.42],
 ];
 
+export function stepPassingRush(current, velocity, delta, disabled) {
+  if (disabled) return 0;
+  const target = Math.sign(velocity) * Math.min(Math.max((Math.abs(velocity) - 0.008) * 8, 0), 1);
+  const rate = target !== 0 ? 16 : 7;
+  const step = -Math.expm1(-rate * Math.min(0.05, delta));
+  const next = current + (target - current) * step;
+  return Math.abs(next) < 0.001 ? 0 : next;
+}
+
 export function createPassingStars(compact, visitSeed = 0) {
   const random = seededRandom(0x9a55 ^ visitSeed);
   const count = passingBudget(compact);

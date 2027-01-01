@@ -20,6 +20,7 @@ import {
   sameStarLabels,
   approachingStarLabel,
   deferLabelMoves,
+  createStarLabelMemory,
 } from "../utils/starSelection.js";
 import {
   createStarProjectionBuffer,
@@ -244,6 +245,10 @@ export default function ArticleSky({
       ),
     [articles, highlighted, compact],
   );
+  const starLabelMemory = useMemo(
+    () => createStarLabelMemory(),
+    [articles, highlighted, size.width, size.height, compact],
+  );
   const glow = useMemo(glowTexture, []);
   useEffect(() => () => glow.dispose(), [glow]);
   const cloudRefs = useRef([]);
@@ -394,7 +399,8 @@ export default function ArticleSky({
     for (const [id, record] of connectorRefs.current) {
       const pinned = id === pointerLabel.current || id === keyboardLabel.current;
       // A reversal can dim the star, but must not replay the title entrance backwards.
-      record.previous.reveal = Math.max(record.previous.reveal ?? 0, pinned ? 1 : titleLight(record.item, viewProgress));
+      const baseReveal = pinned ? 1 : titleLight(record.item, viewProgress);
+      record.previous.reveal = Math.max(record.previous.reveal ?? 0, baseReveal, record.item.returning ? 1 : 0);
       const brightness = buffers.visibility[articleIndices.get(id)] || 0;
       // Multiply callout alpha by distanceAlpha (skip for pinned/navigation)
       const distanceAlpha = pinned || navigation?.id === id ? 1 : record.previous.distanceAlpha ?? 1;
@@ -445,10 +451,11 @@ export default function ArticleSky({
     const activeId = keyboardLabel.current || pointed?.id || pointerLabel.current;
     const visible = readable
       ? followStarLabels(projected, labelState.current, size.width, size.height, compact,
-          readSkyObstacles(gl.domElement.closest(".observatory"), gl.domElement.getBoundingClientRect()), activeId, viewProgress)
+          readSkyObstacles(gl.domElement.closest(".observatory"), gl.domElement.getBoundingClientRect()), activeId, viewProgress, starLabelMemory)
       : [];
     const deferred = reducedMotion ? visible : deferLabelMoves(labelState.current, visible, tick.now);
     const next = transitionStarLabels(labelState.current, deferred);
+    starLabelMemory.remember(next);
     labelState.current = next;
     setLabels((previous) => (sameStarLabels(previous, next) ? previous : next));
     } finally { profile?.end(profileStart); }

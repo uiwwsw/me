@@ -1,7 +1,7 @@
 import { createScrollSmoothing, stepScrollSmoothing } from "./scrollSmoothing.js";
 
-// Reach 90% of a new placement in about 520 ms.
-const OMEGA = 7.5;
+// Reach 90% of a new placement in about 560 ms.
+const OMEGA = 6.95;
 
 // Smoothstep opacity from 1 at minLen to 0.06 at maxLen.
 // compact: 90px -> 235px, desktop: 120px -> 320px
