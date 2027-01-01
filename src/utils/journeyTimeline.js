@@ -77,6 +77,9 @@ export function journeyLayout({
   layout.flightEnd = at;
   layout.flight = at - layout.opening;
   layout.total = at + layout.arrival + layout.signal;
+  layout.introEnd = opening ? layout.stations[0]?.arrive ?? 0 : 0;
+  layout.introTrack = Math.min(layout.introEnd, 2.8 / SCROLL_PACE);
+  layout.track = layout.total - layout.introEnd + layout.introTrack;
   return layout;
 }
 
@@ -162,6 +165,29 @@ export function journeyCaption(layout, screens) {
       : -1;
   }
   return -1;
+}
+
+export function trackToScreens(layout, p) {
+  if (p <= 0) return 0; // guard elastic negative scroll when introTrack is zero
+  if (p >= layout.introTrack) {
+    return p + (layout.introEnd - layout.introTrack);
+  }
+  const t = p / layout.introTrack;
+  return p + (layout.introEnd - layout.introTrack) * (t + t * t - t * t * t); // compression and smooth exit to original pace
+}
+
+export function screensToTrack(layout, s) {
+  if (s >= layout.introEnd) {
+    return s - layout.introEnd + layout.introTrack;
+  }
+  let low = 0;
+  let high = layout.introTrack;
+  for (let step = 0; step < 36; step++) {
+    const middle = (low + high) / 2;
+    if (trackToScreens(layout, middle) < s) low = middle;
+    else high = middle;
+  }
+  return high;
 }
 
 export function screensAt(layout, { entry = 1, distance = 0 } = {}) {

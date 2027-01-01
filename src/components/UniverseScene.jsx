@@ -452,7 +452,7 @@ function SceneRender({ assetsReady, onReady, onError, limitDraws, journeyRef, in
   }, 1);
   return null;
 }
-function ArticleRoute({ articles, sector, compact, visitSeed, ...props }) {
+function ArticleRoute({ articles, sector, compact, visitSeed, onReadingFocus, ...props }) {
   const { size } = useThree();
   const route = useMemo(
     () => corridorStars(articles, sector, compact, visitSeed, size),
@@ -463,7 +463,7 @@ function ArticleRoute({ articles, sector, compact, visitSeed, ...props }) {
     : null;
   return (
     <>
-      <ArticleSky {...props} articles={route} sector={sector} compact={compact} selected={selected} />
+      <ArticleSky {...props} articles={route} sector={sector} compact={compact} selected={selected} onReadingFocus={onReadingFocus} />
       <CameraRig
         journeyRef={props.journeyRef}
         selected={selected}
@@ -503,6 +503,7 @@ export default function UniverseScene({
   inputRef,
   sector,
   onNearby,
+  onReadingFocus,
   diagnostics,
   onDiagnostics,
   onAmbientDiagnostics,
@@ -611,6 +612,7 @@ export default function UniverseScene({
         selected={selected}
         highlighted={highlighted}
         onSelect={onSelect}
+        onReadingFocus={onReadingFocus}
         inputRef={inputRef}
         compact={compact}
         sector={sector}
