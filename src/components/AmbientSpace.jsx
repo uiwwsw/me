@@ -13,6 +13,7 @@ import {
   PASSING_AHEAD,
   PASSING_DEPTH,
   PASSING_TRAVEL,
+  stepPassingRush,
 } from "../utils/passingStars.js";
 
 const ignoreRaycast = () => {};
@@ -76,12 +77,12 @@ const passingVertex = `
     float range = max(1., -view.z);
     // Preserve the core size. Only peripheral stars leave a wake.
     vec2 radial = gl_Position.xy / max(.01,gl_Position.w);
-    float edge = smoothstep(.22, .94, length(radial));
+    float edge = smoothstep(.34, .91, length(radial));
     vTrail = abs(uRush) * edge * (1. - smoothstep(35., 115., range));
     vec2 axis = view.xy / max(.001, length(view.xy));
     vAxis = vec2(-axis.x, axis.y) * sign(uRush);
     float size = clamp(aSize * 150. / range, 1.1, 9.);
-    vScale = 1. + 7.5 * vTrail;
+    vScale = 1. + 9. * vTrail;
     gl_PointSize = size * vScale * uPixelRatio;
     // They rise out of the distance and are gone as they slip past.
     float far = 1. - smoothstep(${(PASSING_DEPTH * 0.5).toFixed(1)}, ${(PASSING_DEPTH * PASSING_AHEAD).toFixed(1)}, -depth);
@@ -161,10 +162,8 @@ export default React.memo(function AmbientSpace({
     dustUniforms.uPixelRatio.value = Math.min(gl.getPixelRatio(), 2);
     const journey = journeyRef.current;
     const rush = passingUniforms.uRush;
-    const speed = THREE.MathUtils.clamp(journey.velocity * 5, -1, 1);
-    rush.value = paused || reducedMotion || focus > 0 || journey.jumped
-      ? 0 : THREE.MathUtils.damp(rush.value, speed, 9, Math.min(delta, .05));
-    if (Math.abs(rush.value) < .001 && Math.abs(speed) < .001) rush.value = 0;
+    const disabled = paused || reducedMotion || focus > 0 || journey.jumped;
+    rush.value = stepPassingRush(rush.value, journey.velocity, delta, disabled);
     passingUniforms.uTravel.value = journey.distance * (reducedMotion ? 520 : PASSING_TRAVEL);
     passingUniforms.uTime.value = time.current;
     passingUniforms.uPixelRatio.value = dustUniforms.uPixelRatio.value;

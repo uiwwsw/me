@@ -1054,6 +1054,31 @@ html[data-cut] .observatory::after {
 .reading-panel::backdrop {
   background: #00000080;
 }
+.reading-panel[data-origin="star"] {
+  animation: reading-surface-in 380ms var(--ease);
+}
+.reading-panel[data-origin="star"]::backdrop,
+.reading-panel[data-origin="star"] .panel-shell {
+  animation: reading-in 430ms var(--ease);
+}
+.reading-spark {
+  position: fixed;
+  top: -4px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 9px currentColor, 0 0 20px currentColor;
+  pointer-events: none;
+  z-index: 1;
+}
+@keyframes reading-surface-in {
+  from { background-color: transparent; }
+}
+@keyframes reading-in {
+  from { opacity: 0; }
+}
 .panel-shell {
   padding: 34px 44px 50px;
   min-height: 100%;

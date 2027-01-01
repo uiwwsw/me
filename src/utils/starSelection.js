@@ -125,7 +125,7 @@ export function packStarLabels(
   return kept;
 }
 
-export function followStarLabels(projected, previous, width, height, compact, obstacles, activeId, progress) {
+export function followStarLabels(projected, previous, width, height, compact, obstacles, activeId, progress, memory) {
   const prior = new Map(previous.map(label => [label.id, label.labelPlacement]));
   const small = new Set(previous.filter(l => l.condensed).map(l => l.id));
   // A visible title owns its slot. Do not expand compact labels on hover
@@ -133,29 +133,44 @@ export function followStarLabels(projected, previous, width, height, compact, ob
   const visible = new Map(projected.map(s => [s.id, s]));
   const owners = previous.filter(l => visible.has(l.id));
   const reserved = obstacles.concat(owners.filter(l => l.condensed).map(l => l.rect));
+
+  // At a reading stop, reclaim the band's pre-planned rectangles before
+  // packing passers-by. Never move the target under an active pointer.
+  const bandIds = new Set();
+  if (!activeId) {
+    for (const star of projected) {
+      if (star.plan?.unit && star.labelPlacement &&
+          Math.abs(progress - star.readAt) < .22 * star.plan.unit) bandIds.add(star.id);
+    }
+  }
   const candidates = projected
-    .filter(s => !small.has(s.id) && (prior.has(s.id) || s.id === activeId || progress >= titleEntrance(s)))
+    .filter(s => (bandIds.has(s.id) || !small.has(s.id)) &&
+      (prior.has(s.id) || memory?.has(s.id) || s.id === activeId || progress >= titleEntrance(s)))
     .sort((a, b) => Math.abs(progress - a.readAt) - Math.abs(progress - b.readAt))
     .map(star => {
       const old = prior.get(star.id);
-      const pos = old ?? star.labelPlacement;
-      return { ...star, offsetX: pos?.offsetX, offsetY: pos?.offsetY, labelPlacement: old && labelEdgeAlpha(star, old, width, height, compact) === 1 ? old : undefined };
+      const saved = memory?.get(star.id);
+      const pos = bandIds.has(star.id) ? star.labelPlacement
+        : old ?? (saved?.condensed ? undefined : saved) ?? star.labelPlacement;
+      const locked = old && old === pos && labelEdgeAlpha(star, old, width, height, compact) === 1;
+      return { ...star, offsetX: pos?.offsetX, offsetY: pos?.offsetY, labelPlacement: locked ? old : undefined };
     });
   const packed = packStarLabels(candidates, width, height, compact, undefined,
-    owners.map(l => l.id), reserved, []);
+    [...bandIds, ...owners.map(l => l.id)], bandIds.size ? obstacles : reserved, []);
   const fullIds = new Set(packed.map(l => l.id));
   const retained = owners.filter(l => !fullIds.has(l.id)).map(l => visible.get(l.id));
   for (const star of projected) {
     if (prior.has(star.id) || fullIds.has(star.id)) continue;
     const near = Math.abs(progress - star.readAt) <= (star.plan?.unit || .02) * .45;
-    if (star.id === activeId || (near && progress >= titleEntrance(star))) retained.push(star);
+    if (star.id === activeId || memory?.has(star.id) || (near && progress >= titleEntrance(star))) retained.push(star);
   }
   function placed(star, rect, condensed) {
     const offsetX = rect.x - star.x, offsetY = rect.y - star.y;
     const old = prior.get(star.id);
     const labelPlacement = old && Math.abs(old.offsetX - offsetX) < .001 && Math.abs(old.offsetY - offsetY) < .001
       ? old : { x: rect.x, y: rect.y, offsetX, offsetY };
-    return { ...star, rect, offsetX, offsetY, labelPlacement, condensed };
+    const returning = !prior.has(star.id) && !!memory?.has(star.id);
+    return { ...star, rect, offsetX, offsetY, labelPlacement, condensed, returning };
   }
 
   const full = packed.map(item => placed(item, item.rect, false));
@@ -183,8 +198,10 @@ export function followStarLabels(projected, previous, width, height, compact, ob
   const result = dense ? [] : full;
   for (const star of dense ? [...packed, ...retained] : retained) {
     const old = prior.get(star.id);
-    const targetX = old ? star.x + old.offsetX : star.x - w / 2;
-    const targetY = old ? star.y + old.offsetY : star.y - h / 2;
+    const saved = old ? null : memory?.get(star.id);
+    const preferredX = saved ? (saved.side === 'left' ? -w - 12 : 12) : -w / 2;
+    const targetX = star.x + (old?.offsetX ?? preferredX);
+    const targetY = star.y + (old?.offsetY ?? saved?.offsetY ?? -h / 2);
     let best = -1, distance = Infinity;
     for (let i = 0; i < slots.length; i++) {
       const cell = slots[i];
@@ -210,7 +227,8 @@ export function followStarLabels(projected, previous, width, height, compact, ob
         }
         break;
       }
-      const d = dx * dx + dy * dy + .5 * ((cell.x - targetX) ** 2 + (cell.y - targetY) ** 2);
+      let d = dx * dx + dy * dy + .5 * ((cell.x - targetX) ** 2 + (cell.y - targetY) ** 2);
+      if (saved && (cell.x + w / 2 < star.x) === (saved.side === 'left')) d *= .7;
       if (d < distance) { best = i; distance = d; }
     }
     const rect = best >= 0 ? slots.splice(best, 1)[0] : {
@@ -266,10 +284,15 @@ export function pointerStarPriority(projected, pointer, pinned = []) {
 export function createStarLabelMemory() {
   const placements = new Map();
   return {
+    has: id => placements.has(id),
+    get: id => placements.get(id),
     remember(labels) {
       for (const item of labels) {
-        if (item.leavingAt == null) placements.set(item.id, {
-          offsetX: item.offsetX, offsetY: item.offsetY,
+        const existing = placements.get(item.id);
+        if (item.leavingAt != null || (existing && (!existing.condensed || item.condensed))) continue;
+        placements.set(item.id, {
+          offsetX: item.offsetX, offsetY: item.offsetY, condensed: item.condensed,
+          side: item.offsetX < -(item.rect?.width ?? 0) / 2 ? 'left' : 'right',
         });
       }
     },

@@ -60,26 +60,60 @@ export function Icon({ name, size = 18, ...props }) {
   );
 }
 
-export function Panel({ name, title, onClose, children, className = "" }) {
+// Keep this inside the modal top layer. Its fixed coordinates match the sky
+// because the dialog itself stays stationary during the handoff.
+function animateReadingStar(dialog, origin) {
+  if (!origin || !dialog.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const heading = dialog.querySelector("h2").getBoundingClientRect();
+  const dot = document.createElement("span");
+  dot.className = "reading-spark";
+  dot.setAttribute("aria-hidden", "true");
+  dot.style.color = origin.color;
+  dialog.appendChild(dot);
+  const from = `translate(${origin.x}px, ${origin.y}px)`;
+  const to = `translate(${heading.left - 10}px, ${heading.top + 16}px)`;
+  const motion = dot.animate([
+    { transform: from, opacity: 1 },
+    { transform: to, opacity: 1, offset: .8 },
+    { transform: to + " scale(.2)", opacity: 0 },
+  ], { duration: 460, easing: "cubic-bezier(.25,.55,.35,1)" });
+  motion.onfinish = () => dot.remove();
+  return () => {
+    motion.cancel();
+    dot.remove();
+  };
+}
+
+export function Panel({ name, title, onClose, children, className = "", origin = null }) {
   const ref = useRef();
   useLayoutEffect(() => {
     const dialog = ref.current;
     const opener = document.activeElement;
     dialog.showModal();
+
+    const stop = animateReadingStar(dialog, origin);
     return () => {
+      stop?.();
       dialog.close();
-      // The star may still be hidden until the scene applies the closing render.
-      requestAnimationFrame(() => {
-        if (document.activeElement !== document.body || document.querySelector("dialog[open]")) return;
-        if (opener?.isConnected) opener.focus({ preventScroll: true });
-      });
+      // The canvas and its HTML labels commit separately from the dialog.
+      // Wait for the original button, without taking focus from a new target.
+      const deadline = performance.now() + 700;
+      function restoreFocus() {
+        if (!opener?.isConnected || document.activeElement !== document.body ||
+            document.querySelector("dialog[open]")) return;
+        if (!opener.matches('.star-label[aria-hidden="true"]')) opener.focus({ preventScroll: true });
+        if (opener.matches(".star-label") && document.activeElement === document.body &&
+            performance.now() < deadline) requestAnimationFrame(restoreFocus);
+      }
+      requestAnimationFrame(restoreFocus);
     };
-  }, []);
+  }, [origin]);
   return (
     <dialog
       ref={ref}
       className={`panel ${className}`}
       aria-labelledby={`${name}-title`}
+      data-origin={origin ? "star" : undefined}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
