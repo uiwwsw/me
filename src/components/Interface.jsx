@@ -95,11 +95,17 @@ export function Panel({ name, title, onClose, children, className = "", origin =
     return () => {
       stop?.();
       dialog.close();
-      // The star may still be hidden until the scene applies the closing render.
-      requestAnimationFrame(() => {
-        if (document.activeElement !== document.body || document.querySelector("dialog[open]")) return;
-        if (opener?.isConnected) opener.focus({ preventScroll: true });
-      });
+      // The canvas and its HTML labels commit separately from the dialog.
+      // Wait for the original button, without taking focus from a new target.
+      const deadline = performance.now() + 700;
+      function restoreFocus() {
+        if (!opener?.isConnected || document.activeElement !== document.body ||
+            document.querySelector("dialog[open]")) return;
+        if (!opener.matches('.star-label[aria-hidden="true"]')) opener.focus({ preventScroll: true });
+        if (opener.matches(".star-label") && document.activeElement === document.body &&
+            performance.now() < deadline) requestAnimationFrame(restoreFocus);
+      }
+      requestAnimationFrame(restoreFocus);
     };
   }, [origin]);
   return (
