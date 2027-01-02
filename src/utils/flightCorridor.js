@@ -15,6 +15,7 @@ export function corridorStars(articles,sector,compact,visitSeed=0,viewport) {
   const outer=compact?24:Math.max(24,width*.15);
   const cellWidth=(width-outer*2)/grid.cols;
   const cellHeight=(height-grid.top-grid.bottom)/grid.rows;
+  const depthScale = compact ? 0.65 : 1;
   return giveStarsPersonality(articles,visitSeed).map((article,index)=>{
     const bandIndex=bandOfArticle(plan,index), band=plan.bands[bandIndex], slot=index-band.first;
     const readAt=band.center;
@@ -32,18 +33,26 @@ export function corridorStars(articles,sector,compact,visitSeed=0,viewport) {
     // Vary which side of the star holds its title without changing the slot.
     const left=random()<.5, above=random()<.5;
     const offsetX=left?-grid.labelWidth-12:12, offsetY=above?-grid.labelHeight:0;
-    const anchorX=x-offsetX, anchorY=y-offsetY;
+    // Bring anchor toward center for compact to reduce perspective spread
+    const anchorX = compact
+      ? width/2 + (x - offsetX - width/2) * 0.62
+      : x - offsetX;
+    const anchorY = compact
+      ? height/2 + (y - offsetY - height/2) * 0.87
+      : y - offsetY;
     point.set(anchorX/width*2-1,1-anchorY/height*2,.5).unproject(camera).sub(camera.position).normalize();
     // Rotate the order across the sky without reshuffling during a reversal.
     const rank=(slot+starSeed(band.first,visitSeed))%band.count;
     const phase=(rank+0.15+random()*0.7)/band.count;
-    const depth=28+phase*2;
+    const depth=(28+phase*2)*depthScale;
     const span=plan.unit||0.06;
     const titleStart=readAt-span*(0.94-phase*0.86);
     const titleEnd=readAt+span*(0.08+phase*0.86);
     point.multiplyScalar(depth/point.dot(direction)).add(camera.position);
+    const style = article.starStyle ? { ...article.starStyle, size: article.starStyle.size * depthScale } : undefined;
     return {...article,position:point.toArray().map((v,i)=>v+origin[i]),
       bandIndex,bandCount:plan.bands.length,stationIndex:band.station,plan,readAt,slotIndex:slot,
-      labelPlacement:{x,y,offsetX,offsetY},titleStart,titleEnd};
+      labelPlacement:{x,y,offsetX:x-anchorX,offsetY:y-anchorY},titleStart,titleEnd,
+      depthScale, starStyle: style};
   });
 }

@@ -85,3 +85,19 @@ test("one opaque Earth draws geography, the cloud shader draws no geographic col
   );
   assert.equal((scene.match(/<Earth\s/g) || []).length, 1);
 });
+
+test("night Earth has cool reflected light using ground geography and cloud shadow, polarBand uses explicit multiplication", () => {
+  const source = readFileSync(
+    new URL("../src/components/CelestialBodies.jsx", import.meta.url),
+    "utf8",
+  );
+  const ground = source.split("const earthFragment = `")[1].split("`;", 1)[0];
+  const atmo = source.split("const atmosphereFragment = `")[1].split("`;", 1)[0];
+  // Night side: cool reflected light using ground and shadow, modulated by (1.-day)*nightStrength
+  assert.match(ground, /vec3\(\.003, \.009, \.026\) \+ ground \* vec3\(\.08, \.12, \.21\) \+ vec3\(\.010, \.016, \.025\) \* shadow\) \* \(1\.0 - day\) \* nightStrength/);
+  // Seoul lights and daylight terms unchanged
+  assert.match(ground, /seoulLight\(\)/);
+  assert.match(ground, /ground \* \(max\(light, 0\.0\) \* 1\.7 \+ 0\.035\) \* day/);
+  // polarBand: explicit multiplication instead of pow(negative, 2)
+  assert.match(atmo, /exp\(-\(\(abs\(vUv\.y - \.5\) - \.34\) \* 25\.\) \* \(\(abs\(vUv\.y - \.5\) - \.34\) \* 25\.\)\)/);
+});

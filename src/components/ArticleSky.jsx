@@ -1,4 +1,4 @@
-import { updateDepthConnector } from "../utils/depthConnector.js";
+import { updateDepthConnector, connectorOcclusion } from "../utils/depthConnector.js";
 import { createSkyProfile } from "../utils/skyProfile.js";
 import { chooseReadingStar, stepReadingFocus, readingWeight } from "../utils/readingFocus.js";
 import { updateOpeningStar } from "../utils/openingStar.js";
@@ -416,9 +416,16 @@ export default function ArticleSky({
           root.style.visibility = alpha ? "visible" : "hidden";
           record.alpha = alpha;
         }
-        if (record.lineAlpha !== distanceAlpha) {
-          record.line.style.opacity = String(distanceAlpha);
-          record.lineAlpha = distanceAlpha;
+        const occlusion = compact ? connectorOcclusion(record, connectorRefs.current) : null;
+        const lineAlpha = occlusion?.blocked ? 0 : distanceAlpha;
+        if (record.lineAlpha !== lineAlpha) {
+          record.line.style.opacity = String(lineAlpha);
+          record.lineAlpha = lineAlpha;
+        }
+        const hideDot = occlusion?.dotInside ?? false;
+        if (record.dot && record.dotHidden !== hideDot) {
+          record.dot.style.display = hideDot ? "none" : "";
+          record.dotHidden = hideDot;
         }
       }
     }

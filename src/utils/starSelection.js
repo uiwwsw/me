@@ -1,9 +1,12 @@
 // Fade the whole title while its rectangle is still inside the viewport.
 export function labelEdgeAlpha(star, placement, width, height, compact) {
   if (!star || !placement) return 0;
-  const x = star.x + placement.offsetX;
-  const y = star.y + placement.offsetY;
-  const margin = Math.min(x, y, width - x - (compact ? 156 : 198), height - y - (compact ? 72 : 82));
+  const fixed = compact && Number.isFinite(placement.x) && Number.isFinite(placement.y);
+  const x = fixed ? placement.x : star.x + placement.offsetX;
+  const y = fixed ? placement.y : star.y + placement.offsetY;
+  const w = fixed ? 138 : compact ? 156 : 198;
+  const h = fixed ? 26 : compact ? 72 : 82;
+  const margin = Math.min(x, y, width - x - w, height - y - h);
   const t = Math.min(1, Math.max(0, margin / 12));
   return t * t * (3 - 2 * t);
 }
@@ -186,14 +189,27 @@ export function followStarLabels(projected, previous, width, height, compact, ob
 
   // Every remaining star keeps a title and leader until it leaves the projection.
   const w = compact ? 138 : 176, h = compact ? 26 : 30;
-  const cols = Math.max(1, Math.floor((width - 8) / (w + 4)));
-  const left = (width - cols * (w + 4) + 4) / 2;
+  // Push phone columns to the edges so the flight path stays open in the middle.
+  const gap = compact ? 16 : 4;
+  const cols = Math.max(1, Math.floor((width - 8) / (w + gap)));
+  const spread = compact && cols > 1;
+  const left = spread ? 12 : (width - cols * (w + gap) + gap) / 2;
+  const stride = spread ? (width - 2 * left - w) / (cols - 1) : w + gap;
   const cells = [];
-  for (let y = 6; y + h <= height - 6; y += h + 4) {
-    for (let col = 0; col < cols; col++) {
-      const cell = { x: left + col * (w + 4), y, width: w, height: h };
-      if (!obstacles.some(o => overlaps(cell, o, 3))) cells.push(cell);
+  function fillRows(spacing, clearance) {
+    cells.length = 0;
+    for (let y = 6; y + h <= height - 6; y += h + spacing) {
+      for (let col = 0; col < cols; col++) {
+        const cell = { x: left + col * stride, y, width: w, height: h };
+        if (!obstacles.some(o => overlaps(cell, o, clearance))) cells.push(cell);
+      }
     }
+  }
+  fillRows(gap, compact ? 12 : 3);
+  // Keep the tighter grid until its last owner leaves, even on a reversal.
+  if (compact && (cells.length < retained.length || occupied.some(r =>
+    !cells.some(cell => cell.x === r.x && cell.y === r.y)))) {
+    fillRows(4, 3);
   }
   const free = cells.filter(cell => !full.some(l => overlaps(cell, l.rect, 3)));
   // On very small screens reserve a separate cell for every title before
