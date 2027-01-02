@@ -7,7 +7,7 @@ export const PASSING_DEPTH = 150;
 export const PASSING_AHEAD = 0.86;
 // Normal motion travel speed for passing stars.
 export const PASSING_TRAVEL = 700;
-export const passingBudget = (compact) => (compact ? 200 : 400);
+export const passingBudget = (compact) => (compact ? 118 : 245);
 // Real star colours, hot to cool. Most are white; a few are plainly tinted.
 const CLASSES = [
   [0.62, 0.74, 1.0],

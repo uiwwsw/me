@@ -36,6 +36,7 @@ import { useReadingHistory } from "./hooks/useReadingHistory.js";
 import { shouldShowFlightGuide } from "./utils/flightGuide.js";
 import { arrangeVisitStars } from "./utils/visitSky.js";
 import { articlePath, updatePageSeo } from "./utils/seo.js";
+import { useFlightLocation } from "./hooks/useFlightLocation.js";
 
 const ARTICLE_SKELETON = [
   {
@@ -181,6 +182,16 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
     rise: hasOpening,
     signal: home && !sceneError,
     reducedMotion,
+  });
+
+  useFlightLocation({
+    locationReady,
+    panel,
+    selected,
+    initialParams,
+    visitSeed,
+    journeyRef,
+    seek,
   });
   const currentDistance = useCallback(() => {
     const journey = journeyRef.current;
@@ -469,6 +480,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
     if (article) selectArticle(article);
     setLocationReady(true);
   }, [articles, sectors, dataState, selectArticle]);
+
   useEffect(() => {
     if (!locationReady) return;
     const params = new URLSearchParams();
@@ -481,11 +493,17 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
     if (year !== "all") params.set("year", year);
     if (sectorId !== "home") params.set("sector", sectorId);
     if (selected) params.set("article", selected.id);
-    window.history.replaceState(
-      window.history.state,
-      "",
-      `${window.location.pathname}${params.size ? `?${params}` : ""}`,
-    );
+    if (!selected) {
+      const currentSearch = window.location.search;
+      const currentParams = new URLSearchParams(currentSearch);
+      if (currentParams.has("at")) params.set("at", currentParams.get("at"));
+      if (currentParams.has("entry")) params.set("entry", currentParams.get("entry"));
+      if (currentParams.has("sky")) params.set("sky", currentParams.get("sky"));
+    }
+    const newUrl = `${window.location.pathname}${params.size ? `?${params}` : ""}${window.location.hash}`;
+    if (newUrl !== window.location.pathname + window.location.search + window.location.hash) {
+      window.history.replaceState(window.history.state, "", newUrl);
+    }
     updatePageSeo(selected);
   }, [
     query,
@@ -610,6 +628,15 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
   const stationShown = lastStation.current;
   const captionStar = lastReading.current;
   const stationVisible = station && !stage.opening && !stage.rising && !stage.arrived;
+  const excerpt = useMemo(() => {
+    if (!captionStar?.summary) return "";
+    let text = captionStar.summary;
+    if (captionStar.title && text.startsWith(captionStar.title)) {
+      text = text.slice(captionStar.title.length).replace(/^[:\s\-·]+/, "");
+    }
+    text = text.trim();
+    return text.match(/^.{12,}?[.!?](?=\s|$)/u)?.[0] ?? text;
+  }, [captionStar]);
   const dismissNavigation = () => {
     if (navigation && !navigation.moving) setNavigation(null);
   };
@@ -872,10 +899,19 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
       )}
 
       {captionStar && !panel && !selected && !guideVisible && !navigation && !stage.arrived && !stage.opening && !sceneError && !stationVisible && !highlighted && (
-        <aside className="reading-caption" aria-hidden="true" data-shown={readingStar ? "" : undefined}>
-          <small>{captionStar.stationIndex + 1} / {plan.stations.length}　·　{captionStar.publishedAt?.slice(0,10).replaceAll("-", ".")}</small>
-          {(captionStar.condensed || captionStar.title.length > (compact ? 27 : 32)) && <strong>{captionStar.title}</strong>}
-        </aside>
+        <button
+          type="button"
+          className="reading-caption"
+          data-shown={readingStar ? "" : undefined}
+          disabled={!readingStar}
+          aria-hidden={!readingStar || undefined}
+          onClick={() => selectSkyArticle(captionStar)}
+          aria-label={`${captionStar.title} 글 읽기, ${captionStar.readingTime}분 소요`}
+        >
+          <small>{captionStar.stationIndex + 1} / {plan.stations.length}　·　{captionStar.publishedAt?.slice(0,10).replaceAll("-", ".")}　·　{captionStar.readingTime}분 읽기</small>
+          <strong>{captionStar.title}</strong>
+          {excerpt && <span className="reading-caption-excerpt">{excerpt}</span>}
+        </button>
       )}
       <footer className="flight-deck">
         <div className="flight-controls">

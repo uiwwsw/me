@@ -14,7 +14,7 @@ export const TOPICS = {
 };
 export const clamp = (value, min = 0, max = 1) =>
   Math.min(max, Math.max(min, value));
-export const FLIGHT_DEPTH = 420;
+export const FLIGHT_DEPTH = 460;
 export const EARTH_RADIUS = 12.3;
 export const earthPosition = (compact) =>
   compact ? [14, 83, -FLIGHT_DEPTH - 26] : [22.4, 68, -FLIGHT_DEPTH - 6];

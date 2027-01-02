@@ -5,7 +5,9 @@ export function chooseReadingStar(labels, progress, width, height, activeId) {
   for (const s of labels || []) {
     if (s.id === activeId) return s.id;
     if ((s.visibility ?? 1) < .25) continue;
-    const score = Math.abs(progress - s.readAt) + (s.slotIndex ?? 0) * 1e-6 + Math.hypot(s.x - width / 2, s.y - height / 2) * 1e-11;
+    const depthDist = Math.abs(progress - s.readAt);
+    const centerDist = Math.hypot(s.x - width / 2, s.y - height / 2);
+    const score = depthDist + centerDist * 1e-6 + (s.slotIndex ?? 0) * 1e-11;
     if (score < min || (score === min && (!best || s.id < best))) {
       min = score;
       best = s.id;

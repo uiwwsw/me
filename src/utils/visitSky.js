@@ -1,19 +1,19 @@
 import { seededRandom, earthPosition, EARTH_RADIUS } from "./observatory.js";
+import { parseFlightParams } from "./flightLocation.js";
 
 export const VISIT_STATE_KEY = "uiwwswSkyVisit";
 export const STAR_WANDER_RADIUS = 3.2;
 const validSeed = (value) =>
   Number.isInteger(value) && value > 0 && value <= 0xffffffff;
 
-// Called once by the client entry, outside React/StrictMode. A reload is a new
-// night; history-back restores that entry's night even without the bfcache.
-// No localStorage, cookie, URL parameter, clock-driven reshuffle or tracking.
+// Shared positions reproduce the same sky. Plain visits still get a fresh one.
 export function beginSkyVisit(host) {
+  const { sky } = parseFlightParams(new URLSearchParams(host.location?.search));
   let previous;
   try {
     previous = host.history.state?.[VISIT_STATE_KEY];
     if (
-      host.performance.getEntriesByType("navigation")[0]?.type ===
+      sky === null && host.performance?.getEntriesByType("navigation")[0]?.type ===
         "back_forward" &&
       validSeed(previous)
     )
@@ -21,14 +21,16 @@ export function beginSkyVisit(host) {
   } catch {
     /* Restricted history must not prevent a visit. */
   }
-  let seed;
-  try {
-    seed = host.crypto.getRandomValues(new Uint32Array(1))[0];
-  } catch {
-    seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+  let seed = sky;
+  if (seed === null) {
+    try {
+      seed = host.crypto.getRandomValues(new Uint32Array(1))[0];
+    } catch {
+      seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+    }
+    if (!validSeed(seed)) seed = 1;
+    if (seed === previous) seed = (seed + 0x9e3779b9) >>> 0 || 1;
   }
-  if (!validSeed(seed)) seed = 1;
-  if (seed === previous) seed = (seed + 0x9e3779b9) >>> 0 || 1;
   try {
     host.history.replaceState(
       { ...host.history.state, [VISIT_STATE_KEY]: seed },

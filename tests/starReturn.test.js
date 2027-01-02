@@ -14,7 +14,7 @@ test('a temporary compact slot cannot overwrite the original full placement', ()
   assert.equal(memory.has('a'), false);
 });
 
-test('a remembered title returns before its entrance even with five occupied slots', () => {
+test('a remembered title returns immediately even with five occupied slots', () => {
   const memory = createStarLabelMemory();
   const others = Array.from({ length: 5 }, (_, i) => ({
     id: 'o' + i, x: 100 + i * 250, y: 200,
