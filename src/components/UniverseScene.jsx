@@ -31,13 +31,16 @@ const starVertex = `
   varying vec3 vColor;
   varying float vBright;
   uniform float uPixelRatio;
+  uniform vec3 uSkyOrigin;
   void main() {
     vPhase = aPhase;
     vColor = color;
     vBright = smoothstep(3.8, 7., aSize);
-    vec4 p = modelViewMatrix * vec4(position, 1.0);
+    vec3 rotated = mat3(viewMatrix) * (position - uSkyOrigin);
+    vec4 p = projectionMatrix * vec4(rotated, 1.0);
+    p.z = p.w * .999999;
     gl_PointSize = aSize * uPixelRatio;
-    gl_Position = projectionMatrix * p;
+    gl_Position = p;
   }
 `;
 const starFragment = `
@@ -68,14 +71,15 @@ const skyBake = `
     float phi = vUv.x * 6.2831853, theta = (1. - vUv.y) * 3.14159265;
     vec3 d = vec3(-cos(phi) * sin(theta), cos(theta), sin(phi) * sin(theta));
     float cloud = fbm(d * 5. + fbm(d * 2.3) * 1.6);
-    float band = exp(-pow((d.y - d.x * .45 - .1 + cloud * .12) * 4.2, 2.));
+    float latitude = (d.y - d.x * .45 - .1 + cloud * .12) * 4.2;
+    float band = exp(-latitude * latitude);
     float lanes = smoothstep(.34, .78, fbm(d * 13. + cloud * 3.5));
     float glow = band * (.35 + lanes * .9);
-    vec3 tint = mix(vec3(.05, .09, .17), vec3(.17, .115, .1), smoothstep(.35, .7, cloud));
-    // Glowing hydrogen where stars are forming: a few deep-red knots along
-    // the band, as in long exposures of the real one.
+    vec3 floorColor = vec3(.018, .032, .074);
+    vec3 bandColor = vec3(.12, .18, .35);
+    vec3 tint = mix(floorColor, bandColor, smoothstep(.35, .7, cloud));
     float knots = smoothstep(.62, .8, fbm(d * 7.5 + 31.)) * band;
-    vec3 color = tint * glow * 1.15 + vec3(.2, .035, .06) * knots * (.4 + lanes);
+    vec3 color = floorColor + tint * glow * 1.10 + vec3(.25, .05, .08) * knots * (.4 + lanes);
     gl_FragColor = vec4(color, 1.);
   }
 `;
@@ -129,7 +133,7 @@ const DeepSky = React.memo(function DeepSky({ journeyRef, compact }) {
         uniforms={uniforms}
         side={THREE.BackSide}
         depthWrite={false}
-        vertexShader={`varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`}
+        vertexShader={`varying vec2 vUv; void main() { vUv = uv; vec3 rotated = mat3(viewMatrix) * position; vec4 p = projectionMatrix * vec4(rotated, 1.0); p.z = p.w * .999999; gl_Position = p; }`}
         fragmentShader={`
           varying vec2 vUv;
           uniform sampler2D uSky;
@@ -148,13 +152,18 @@ const BackgroundStars = React.memo(function BackgroundStars({
   visitSeed,
 }) {
   const { gl } = useThree();
+  const uSkyOrigin = useMemo(
+    () => new THREE.Vector3(...departurePose(0, compact).position),
+    [compact],
+  );
   const uniforms = useMemo(
     () => ({
       uTime: { value: 0 },
       uOpacity: { value: 1 },
       uPixelRatio: { value: Math.min(gl.getPixelRatio(), 2) },
+      uSkyOrigin: { value: uSkyOrigin },
     }),
-    [gl],
+    [gl, uSkyOrigin],
   );
   const data = useMemo(
     () => createBackgroundStarData(compact, visitSeed),

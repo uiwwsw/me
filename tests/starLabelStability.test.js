@@ -219,6 +219,10 @@ test('every title gets its reading slot in both directions without overlap', asy
     const camera = new PerspectiveCamera(compact ? 58 : 46, width / height, .1, 650);
     const project = createStarProjector();
     const samples = new Set(stars.map(star => star.readAt));
+    const reserved = compact ? [
+      { x: 0, y: 0, width, height: 78 },
+      { x: 0, y: height - 168, width, height: 168 },
+    ] : [];
     for (let i = 0; i <= 100; i++) samples.add(i / 100);
     const route = [...samples].sort((a, b) => a - b);
     let labels = [];
@@ -229,7 +233,7 @@ test('every title gets its reading slot in both directions without overlap', asy
       camera.updateMatrixWorld();
       const projected = stars.map(s => project(s, camera, width, height)).filter(Boolean);
       const prior = labels;
-      labels = followStarLabels(projected, labels, width, height, compact, [], null, progress);
+      labels = followStarLabels(projected, labels, width, height, compact, reserved, null, progress);
       assert.equal(labels.length, projected.length, width + ' labels.length === projected.length at ' + progress);
       for (const old of prior) if (projected.some(s => s.id === old.id)) assert.ok(labels.some(l => l.id === old.id));
       for (const star of stars.filter(s => s.readAt === progress))
@@ -242,6 +246,9 @@ test('every title gets its reading slot in both directions without overlap', asy
         for (const label of labels) {
           assert.equal(label.condensed, true, width + ' all condensed at ' + progress);
           assert.equal(label.rect.width, 138, width + ' width 138 at ' + progress);
+          assert.ok(label.rect.y >= 78 && label.rect.y + label.rect.height <= height - 168);
+          const previous = prior.find(l => l.id === label.id);
+          if (previous) assert.deepEqual(label.rect, previous.rect, 'no slot jumps on reversal');
         }
       }
     }
@@ -327,7 +334,7 @@ test('planned desktop labels hold their space while the star moves and reverses'
 test('mobile title holds its cell even when its leader grows long', () => {
   const width = 375, height = 812;
   const compact = true;
-  const rect = { x: 47.5, y: 96, width: 138, height: 26 };
+  const rect = { x: 12, y: 90, width: 138, height: 26 };
   const oldLabel = { id: 1, condensed: true, rect, labelPlacement: { ...rect, offsetX: -12, offsetY: 0 } };
   const place = (y, active=null) => followStarLabels([{id:1,x:59.5,y}], [oldLabel], width, height, compact, [], active, .2)[0].rect;
   assert.deepEqual(place(104), rect);
@@ -344,4 +351,21 @@ test('new condensed title avoids drawing over its own star', () => {
   const rect = labels[0].rect;
   assert.ok(star.x <= rect.x - 8 || star.x >= rect.x + rect.width + 8 ||
     star.y <= rect.y - 8 || star.y >= rect.y + rect.height + 8);
+});
+
+test('compact titles keep their gutters and clear the header and reading preview', () => {
+  for (const width of [320, 375, 390, 430]) {
+    const height = 568;
+    const reserved = [{ x: 0, y: 0, width, height: 78 }, { x: 0, y: 400, width, height: 168 }];
+    const stars = Array.from({ length: 12 }, (_, id) => ({ id, x: width / 2, y: 200 + id }));
+    const labels = followStarLabels(stars, [], width, height, true, reserved, null, .2);
+    assert.equal(labels.length, stars.length);
+    for (const [i, { rect: a }] of labels.entries()) {
+      assert.ok(a.x === 12 || a.x + a.width === width - 12);
+      assert.ok(a.y >= 78 && a.y + a.height <= 400);
+      for (const { rect: b } of labels.slice(i + 1)) {
+        assert.ok(Math.abs(a.x - b.x) >= a.width + 16 || Math.abs(a.y - b.y) >= a.height + 16);
+      }
+    }
+  }
 });

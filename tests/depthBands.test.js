@@ -105,3 +105,22 @@ test('individual title windows follow seeded depth and overlap across adjacent b
     assert.ok(Math.max(...first.map(s=>s.titleEnd)) > Math.min(...second.map(s=>s.titleStart)));
   }
 });
+
+test('compact perspective spacing: 390x844 65 articles seed42 max 7 bright stars, all visible at readAt',()=>{
+  const articles65=Array.from({length:65},(_,i)=>({id:String(i),topic:'essay'}));
+  const stars=corridorStars(articles65,{origin:[0,0,0]},true,42,{width:390,height:844});
+  const camera=new PerspectiveCamera(58,390/844,.1,650),project=createStarProjector();
+  for(const star of stars){
+    const pose=flightPose(star.readAt,true);
+    camera.position.set(...pose.position);
+    camera.lookAt(...pose.target);
+    camera.updateMatrixWorld();
+    const projected=project(star,camera,390,844);
+    assert.ok(projected,`${star.id} visible at readAt`);
+    // Check max 7 bright stars at THIS star's readAt, not just at the last
+    const visibleAtThisPose=stars.map(s=>project(s,camera,390,844)).filter(Boolean);
+    const bright=visibleAtThisPose.filter(s=>s.visibility>0.55);
+    assert.ok(bright.length<=7,`max 7 bright stars at ${star.id} readAt, got ${bright.length}`);
+  }
+  assert.ok(stars.every(s=>s.depthScale===0.65),'depthScale present on all stars');
+});

@@ -69,13 +69,13 @@ const earthFragment = `
     float day = smoothstep(-0.16, 0.26, light);
     vec3 ground = pow(texture2D(dayMap, vUv).rgb, vec3(2.2));
     vec3 night = pow(texture2D(nightMap, vUv).rgb, vec3(2.2));
-    // Terrain never drifts or receives a second pale color map. Only a faint,
-    // closely aligned shadow comes from the physically separate cloud shell.
     float shadow = cloudDensity(vUv, vec2(.0007, .0004));
     ground *= 1.0 - shadow * cloudShadowStrength;
     ground = mix(ground, vec3(dot(ground, vec3(0.2126, 0.7152, 0.0722))), 0.12);
     vec3 color = ground * (max(light, 0.0) * 1.7 + 0.035) * day;
     color += night * (1.0 - day) * vec3(1.7, 1.25, 0.8) * nightStrength;
+    // Subtle cool reflected light on night side using ground geography and cloud shadow
+    color += (vec3(.003, .009, .026) + ground * vec3(.08, .12, .21) + vec3(.010, .016, .025) * shadow) * (1.0 - day) * nightStrength;
     float fresnel = pow(1.0 - max(dot(n, normalize(cameraPosition - vPosition)), 0.0), 3.2);
     vec3 atmosphere = mix(vec3(0.55, 0.18, 0.075), vec3(0.16, 0.5, 1.0), smoothstep(-0.2, 0.6, light));
     color += atmosphere * fresnel * smoothstep(-0.35, 0.6, light) * 0.8;
@@ -117,7 +117,7 @@ const atmosphereFragment = `
     float rim = pow(1.0 - facing, 4.0);
     float sunlight = smoothstep(-0.45, 0.7, dot(n, sunDirection));
     float breath = .94 + .06 * sin(time * .19 + n.y * 3.);
-    float polarBand = exp(-pow((abs(vUv.y - .5) - .34) * 25., 2.));
+    float polarBand = exp(-((abs(vUv.y - .5) - .34) * 25.) * ((abs(vUv.y - .5) - .34) * 25.));
     float curtain = pow(.5 + .5 * sin(vUv.x * 65. + time * .23 + sin(vUv.x * 21. - time * .12) * 2.), 3.);
     float aurora = polarBand * curtain * (1. - sunlight) * .16;
     gl_FragColor = vec4(mix(vec3(.18,.48,1.), vec3(.26,.92,.77), aurora * 3.), rim * (sunlight * .6 * breath + aurora));

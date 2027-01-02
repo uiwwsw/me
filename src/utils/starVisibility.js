@@ -48,9 +48,13 @@ export function createStarProjector() {
   return (item, camera, width, height, planet, radius, target) => {
     view.set(...item.position).applyMatrix4(camera.matrixWorldInverse);
     const depth = -view.z;
+    // Compensate depth for visibility using depthScale but keep true depth for
+    // occlusion and rendering. Never cull by label count.
+    const depthScale = item.depthScale ?? 1;
+    const visDepth = depth / depthScale;
     // The edge fade can only decrease alpha. Reject depth-invisible points
     // before the perspective divide; the surviving math stays identical.
-    const depthVisibility = smooth(...STAR_NEAR, depth) * (1 - smooth(...STAR_FAR, depth));
+    const depthVisibility = smooth(...STAR_NEAR, visDepth) * (1 - smooth(...STAR_FAR, visDepth));
     if (depthVisibility < STAR_PICK_ALPHA) return null;
     ndc.copy(view).applyMatrix4(camera.projectionMatrix);
     const visibility = depthVisibility *

@@ -91,3 +91,17 @@ test("the sky warms from the Moon to the Earth without changing its brightness m
     assert.ok(Math.abs((r + g + b) / 3 - 1) < .03);
   }
 });
+
+test("DeepSky and BackgroundStars vertex shaders use mat3(viewMatrix), departurePose origin, far depth, additive floorColor", async () => {
+  const src = await import("node:fs").then(fs =>
+    fs.readFileSync(new URL("../src/components/UniverseScene.jsx", import.meta.url), "utf8"));
+  // Both vertex shaders apply mat3(viewMatrix)
+  assert.match(src, /mat3\(viewMatrix\) \* \(position - uSkyOrigin\)/);
+  assert.match(src, /mat3\(viewMatrix\) \* position/);
+  // uSkyOrigin from departurePose(0, compact).position
+  assert.match(src, /departurePose\(0, compact\)\.position/);
+  // Far depth p.z = p.w * .999999 in both vertex shaders (two occurrences)
+  assert.ok((src.match(/p\.z = p\.w \* \.999999/g) || []).length >= 2);
+  // floorColor additive: floorColor + tint * glow
+  assert.match(src, /vec3 color = floorColor \+ tint \* glow/);
+});
