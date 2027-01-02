@@ -10,7 +10,6 @@ import {
   stepStarUpdateClock,
   readingLight,
   syncArticleStars,
-  titleLight,
   STAR_NEAR,
   STAR_EDGE,
 } from "../src/utils/starVisibility.js";
@@ -307,20 +306,17 @@ test("the first stars fade across the old cutoff and stop accepting hits in the 
   assert.ok(Math.abs(starVisibility(20, 0.9, 0) - 0.5) < 0.01);
 });
 
-test("the first title is placed before it brightens and fades on the return trip", () => {
-  const star = { id: "a", x: 320, y: 220, bandIndex: 0, titleStart: 0.132, readAt: 0.14 };
+test("the first title is placed immediately during flight", () => {
+  const star = { id: "a", x: 320, y: 220, bandIndex: 0, titleStart: 0.132, readAt: 0.14, visibility: .7, position: [0,0,-10] };
   let labels = [];
   const sample = progress => {
     labels = followStarLabels([star], labels, 800, 600, false, [], null, progress);
-    return labels.length ? titleLight(labels[0], progress) : 0;
+    return labels.length;
   };
   const ramp = [0.11, 0.117, 0.125, 0.132, 0.14];
   const forward = ramp.map(sample);
-  assert.equal(forward[0], 0);
-  assert.equal(forward.at(-1), 1);
-  assert.ok(forward.every((value, i) => !i || value > forward[i - 1]));
-  assert.deepEqual(ramp.reverse().map(sample), forward.reverse());
-  assert.equal(titleLight({ ...star, bandIndex: 1 }, 0.11), 1);
+  assert.ok(forward.every(count => count === 1), 'label should appear at all progress values');
+  assert.deepEqual(ramp.reverse().map(sample), forward.reverse(), 'label persists on reverse');
 });
 
 test("planned article star survives beyond readAt and back to start", () => {

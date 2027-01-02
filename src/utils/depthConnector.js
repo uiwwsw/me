@@ -25,8 +25,9 @@ export function updateDepthConnector(record,camera,size,compact,point,delta,redu
   const {offsetX, offsetY} = item.labelPlacement;
   const previous=record.previous || (record.previous={});
   const screenX=(point.x+1)*size.width/2, screenY=(1-point.y)*size.height/2;
-  const relative = !item.condensed && Number.isFinite(offsetX) && Number.isFinite(offsetY);
-  const anchor = item.condensed ? item.rect : item.labelPlacement;
+  const fixed = item.condensed || item.fixed;
+  const relative = !fixed && Number.isFinite(offsetX) && Number.isFinite(offsetY);
+  const anchor = fixed ? item.rect : item.labelPlacement;
   // Ease changes to the layout only. Camera movement stays in sync with the star.
   const targetX = relative ? -offsetX : -anchor.x;
   const targetY = relative ? -offsetY : -anchor.y;

@@ -39,6 +39,11 @@ const host = (type = "navigate", seed = 123) => ({
   },
 });
 
+const hostWithSearch = (search, type = "navigate", seed = 123) => ({
+  ...host(type, seed),
+  location: { search },
+});
+
 test("a new visit/reload changes the seed while history-back restores it and preserves other state", () => {
   const initial = host();
   assert.equal(beginSkyVisit(initial), 123);
@@ -259,4 +264,22 @@ test("client entry chooses once outside React and reading/URL updates retain the
     read("src/utils/visitSky.js"),
     /setInterval|setTimeout|localStorage\.|sessionStorage\.|fetch\(/,
   );
+});
+
+test("shared sky overrides history and survives reloads", () => {
+  for (const type of ["navigate", "reload", "back_forward"]) {
+    for (const previous of [42, 100]) {
+      const page = hostWithSearch("?at=0.42&sky=42", type, 999);
+      page.history.state[VISIT_STATE_KEY] = previous;
+      assert.equal(beginSkyVisit(page), 42);
+      assert.equal(page.history.state[VISIT_STATE_KEY], 42);
+      assert.equal(page.history.state.other, "keep");
+    }
+  }
+});
+
+test("invalid or absent URL seed falls back to a fresh sky", () => {
+  for (const search of ["?at=0.42", "?sky=-1", "?sky=3.14", "?sky=0x2a", "?sky=", "?sky=4294967296", "?sky=abc"]) {
+    assert.equal(beginSkyVisit(hostWithSearch(search, "navigate", 555)), 555);
+  }
 });

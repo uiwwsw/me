@@ -14,17 +14,6 @@ export function readingLight(progress) {
   return smooth(0.065, 0.125, progress);
 }
 
-// Pack the first titles while still faint. Their stagger follows the camera
-// in either direction and finishes by the first reading position.
-export function titleEntrance(star) {
-  return star.bandIndex === 0 ? star.titleStart - 0.018 : star.titleStart;
-}
-
-export function titleLight(star, progress) {
-  if (star.bandIndex !== 0) return 1;
-  return smooth(titleEntrance(star), Math.min(star.titleStart + 0.006, star.readAt), progress);
-}
-
 export function articleAlpha(star) { return star.visibility; }
 
 export function syncArticleStars(projected, progress, indices, alphas) {
@@ -139,7 +128,7 @@ export function stepStarUpdateClock(state, delta) {
 
 export function readSkyObstacles(root, canvasRect) {
   if (!root) return [];
-  return [
+  const obstacles = [
     ...root.querySelectorAll(
       '.site-header, .explore-heading, .journey-rail, .filter-status, .flight-deck, .flight-guide[data-visible="true"], .bottom-credit',
     ),
@@ -155,4 +144,16 @@ export function readSkyObstacles(root, canvasRect) {
       },
     ];
   });
+  // Keep the reading area free even during flight, before the preview appears.
+  const { height, width } = canvasRect;
+  if (height > 480) {
+    const previewWidth = width <= 760 ? width : Math.min(650, width);
+    obstacles.push({
+      x: 0,
+      y: height - 168,
+      width: previewWidth,
+      height: 168,
+    });
+  }
+  return obstacles;
 }

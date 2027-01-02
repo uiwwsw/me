@@ -81,13 +81,15 @@ const passingVertex = `
     vTrail = abs(uRush) * edge * (1. - smoothstep(35., 115., range));
     vec2 axis = view.xy / max(.001, length(view.xy));
     vAxis = vec2(-axis.x, axis.y) * sign(uRush);
-    float size = clamp(aSize * 150. / range, 1.1, 9.);
-    vScale = 1. + 9. * vTrail;
-    gl_PointSize = size * vScale * uPixelRatio;
+    // Dim decorative flecks: cap rest size at 4px, keep vivid flowing trails
+    float baseSize = clamp(aSize * 150. / range, 1.1, 4.);
+    vScale = 1. + 14. * vTrail;
+    gl_PointSize = baseSize * vScale * uPixelRatio;
     // They rise out of the distance and are gone as they slip past.
     float far = 1. - smoothstep(${(PASSING_DEPTH * 0.5).toFixed(1)}, ${(PASSING_DEPTH * PASSING_AHEAD).toFixed(1)}, -depth);
     float near = smoothstep(1.5, 9., -view.z);
     vAlpha = far * near * (.5 + .14 * sin(aPhase + uTime * .6)) * uOpacity;
+    vAlpha *= mix(.42, 1., vTrail);
     vColor = color;
   }
 `;

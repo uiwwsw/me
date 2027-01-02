@@ -230,6 +230,7 @@ test('every title gets its reading slot in both directions without overlap', asy
       const projected = stars.map(s => project(s, camera, width, height)).filter(Boolean);
       const prior = labels;
       labels = followStarLabels(projected, labels, width, height, compact, [], null, progress);
+      assert.equal(labels.length, projected.length, width + ' labels.length === projected.length at ' + progress);
       for (const old of prior) if (projected.some(s => s.id === old.id)) assert.ok(labels.some(l => l.id === old.id));
       for (const star of stars.filter(s => s.readAt === progress))
         assert.ok(labels.some(l => l.id === star.id), width + ' missing ' + star.id);
@@ -237,17 +238,23 @@ test('every title gets its reading slot in both directions without overlap', asy
         for (const { rect: b } of labels.slice(i + 1))
           assert.ok(a.x >= b.x + b.width || b.x >= a.x + a.width ||
             a.y >= b.y + b.height || b.y >= a.y + a.height);
+      if (compact) {
+        for (const label of labels) {
+          assert.equal(label.condensed, true, width + ' all condensed at ' + progress);
+          assert.equal(label.rect.width, 138, width + ' width 138 at ' + progress);
+        }
+      }
     }
   }
 });
 
-test('reversing across titleStart retains the title until its star leaves', () => {
-  const star = { id: 'a', x: 400, y: 300, titleStart: 0.5, readAt: 0.52, titleEnd: 0.6, visibility: 0.7, bandIndex: 1 };
-  // forward past titleStart: label appears
+test('reversing retains the title until its star leaves projection', () => {
+  const star = { id: 'a', x: 400, y: 300, titleStart: 0.5, readAt: 0.52, titleEnd: 0.6, visibility: 0.7, bandIndex: 1, position: [0,0,-10] };
+  // forward: label appears immediately
   const labels1 = followStarLabels([star], [], 800, 600, false, [], null, 0.51);
   assert.equal(labels1.length, 1);
   assert.equal(labels1[0].id, 'a');
-  // reverse just before titleStart with same projected star: still displayed
+  // reverse with same projected star: still displayed
   const labels2 = followStarLabels([star], labels1, 800, 600, false, [], null, 0.499);
   assert.equal(labels2.length, 1);
   assert.equal(labels2[0].id, 'a');
@@ -263,7 +270,7 @@ test('condensed label keeps same id/rect when active changes at same progress', 
     visibility: 0.7, position: [0, 0, -10],
   }));
   const labels1 = followStarLabels(stars, [], width, height, true, [], null, 0.2);
-  const rect1 = labels1.find(l => l.condensed).rect;
+  const rect1 = labels1.find(l => l.id === '3').rect;
   const labels2 = followStarLabels(stars, labels1, width, height, true, [], '3', 0.202);
   assert.ok(labels2.find(l => l.id === '3').condensed);
   assert.deepEqual(labels2.find(l => l.id === '3').rect, rect1);
@@ -305,7 +312,19 @@ test('brief collisions cancel and only persistent moves are accepted', () => {
   assert.deepEqual(deferLabelMoves(waiting, [moved], 1.17), [moved]);
 });
 
-test('condensed star with real grid cell prefers shorter line', () => {
+test('planned desktop labels hold their space while the star moves and reverses', () => {
+  const slot = { x: 220, y: 170, offsetX: 12, offsetY: 0 };
+  let labels = [];
+  for (const x of [280, 208, 98, 208, 280]) {
+    const star = { id: 'story', x, y: 170, labelPlacement: slot, plan: { unit: .03 }, readAt: .5 };
+    labels = followStarLabels([star], labels, 1280, 720, false, [], null, .5);
+    assert.equal(labels[0].fixed, true);
+    assert.equal(labels[0].rect.x, slot.x);
+    assert.equal(labels[0].rect.y, slot.y);
+  }
+});
+
+test('mobile title holds its cell even when its leader grows long', () => {
   const width = 375, height = 812;
   const compact = true;
   const rect = { x: 47.5, y: 96, width: 138, height: 26 };
@@ -313,5 +332,16 @@ test('condensed star with real grid cell prefers shorter line', () => {
   const place = (y, active=null) => followStarLabels([{id:1,x:59.5,y}], [oldLabel], width, height, compact, [], active, .2)[0].rect;
   assert.deepEqual(place(104), rect);
   assert.deepEqual(place(600, 1), rect);
-  assert.ok(place(600).y > 500);
+  assert.deepEqual(place(600), rect);
+});
+
+test('new condensed title avoids drawing over its own star', () => {
+  const width = 390, height = 844;
+  const compact = true;
+  const star = { id: 'new', x: 100, y: 150, titleStart: 0.1, readAt: 0.2 };
+  const labels = followStarLabels([star], [], width, height, compact, [], null, 0.2);
+  assert.equal(labels.length, 1);
+  const rect = labels[0].rect;
+  assert.ok(star.x <= rect.x - 8 || star.x >= rect.x + rect.width + 8 ||
+    star.y <= rect.y - 8 || star.y >= rect.y + rect.height + 8);
 });

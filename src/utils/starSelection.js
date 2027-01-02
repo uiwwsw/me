@@ -1,5 +1,3 @@
-import { titleEntrance } from "./starVisibility.js";
-
 // Fade the whole title while its rectangle is still inside the viewport.
 export function labelEdgeAlpha(star, placement, width, height, compact) {
   if (!star || !placement) return 0;
@@ -132,24 +130,30 @@ export function followStarLabels(projected, previous, width, height, compact, ob
   // or give their cells to a different star on the next layout tick.
   const visible = new Map(projected.map(s => [s.id, s]));
   const owners = previous.filter(l => visible.has(l.id));
-  const reserved = obstacles.concat(owners.filter(l => l.condensed).map(l => l.rect));
+  // Reserve existing condensed cells before allocating newcomers
+  const occupied = owners.filter(l => l.condensed).map(l => l.rect);
+  const reserved = obstacles.concat(occupied);
 
-  // At a reading stop, reclaim the band's pre-planned rectangles before
-  // packing passers-by. Never move the target under an active pointer.
+  // The flight corridor knows where a star will be at reading distance.
+  // Allocate its title there once. Only unplanned stars need to repack.
   const bandIds = new Set();
-  if (!activeId) {
+  if (!compact && !activeId) {
     for (const star of projected) {
-      if (star.plan?.unit && star.labelPlacement &&
+      if (star.plan?.unit && star.labelPlacement && !Number.isFinite(star.labelPlacement.x) &&
           Math.abs(progress - star.readAt) < .22 * star.plan.unit) bandIds.add(star.id);
     }
   }
   const candidates = projected
-    .filter(s => (bandIds.has(s.id) || !small.has(s.id)) &&
-      (prior.has(s.id) || memory?.has(s.id) || s.id === activeId || progress >= titleEntrance(s)))
+    .filter(s => !compact && (bandIds.has(s.id) || !small.has(s.id)))
     .sort((a, b) => Math.abs(progress - a.readAt) - Math.abs(progress - b.readAt))
     .map(star => {
       const old = prior.get(star.id);
       const saved = memory?.get(star.id);
+      if (Number.isFinite(star.labelPlacement?.x) && Number.isFinite(star.labelPlacement?.y)) {
+        const slot = old ?? star.labelPlacement;
+        return { ...star, fixed: true, offsetX: slot.x - star.x, offsetY: slot.y - star.y,
+          labelPlacement: old };
+      }
       const pos = bandIds.has(star.id) ? star.labelPlacement
         : old ?? (saved?.condensed ? undefined : saved) ?? star.labelPlacement;
       const locked = old && old === pos && labelEdgeAlpha(star, old, width, height, compact) === 1;
@@ -161,13 +165,17 @@ export function followStarLabels(projected, previous, width, height, compact, ob
   const retained = owners.filter(l => !fullIds.has(l.id)).map(l => visible.get(l.id));
   for (const star of projected) {
     if (prior.has(star.id) || fullIds.has(star.id)) continue;
-    const near = Math.abs(progress - star.readAt) <= (star.plan?.unit || .02) * .45;
-    if (star.id === activeId || memory?.has(star.id) || (near && progress >= titleEntrance(star))) retained.push(star);
+    retained.push(star);
   }
   function placed(star, rect, condensed) {
     const offsetX = rect.x - star.x, offsetY = rect.y - star.y;
     const old = prior.get(star.id);
-    const labelPlacement = old && Math.abs(old.offsetX - offsetX) < .001 && Math.abs(old.offsetY - offsetY) < .001
+    // A fixed cell need not re-render just because its leader changed length.
+    const fixed = star.fixed || condensed;
+    const unchanged = fixed
+      ? old && Math.abs(old.x - rect.x) < .001 && Math.abs(old.y - rect.y) < .001
+      : old && Math.abs(old.offsetX - offsetX) < .001 && Math.abs(old.offsetY - offsetY) < .001;
+    const labelPlacement = unchanged
       ? old : { x: rect.x, y: rect.y, offsetX, offsetY };
     const returning = !prior.has(star.id) && !!memory?.has(star.id);
     return { ...star, rect, offsetX, offsetY, labelPlacement, condensed, returning };
@@ -176,8 +184,7 @@ export function followStarLabels(projected, previous, width, height, compact, ob
   const full = packed.map(item => placed(item, item.rect, false));
   if (!retained.length) return full;
 
-  // The full callout budget controls discovery only. Keep the same keyed
-  // title and leader for every other star until it leaves the projection.
+  // Every remaining star keeps a title and leader until it leaves the projection.
   const w = compact ? 138 : 176, h = compact ? 26 : 30;
   const cols = Math.max(1, Math.floor((width - 8) / (w + 4)));
   const left = (width - cols * (w + 4) + 4) / 2;
@@ -193,15 +200,18 @@ export function followStarLabels(projected, previous, width, height, compact, ob
   // spending any space on dates and topics.
   const dense = free.length < retained.length;
   const slots = dense ? cells : free;
-  // Give existing compact titles first choice of their cells.
+  // Place existing small titles before arrivals and newly condensed titles.
   retained.sort((a, b) => Number(small.has(b.id)) - Number(small.has(a.id)));
   const result = dense ? [] : full;
-  for (const star of dense ? [...packed, ...retained] : retained) {
+  for (const star of dense ? [...retained, ...packed] : retained) {
     const old = prior.get(star.id);
     const saved = old ? null : memory?.get(star.id);
     const preferredX = saved ? (saved.side === 'left' ? -w - 12 : 12) : -w / 2;
+    const anchorY = star.labelPlacement?.y - star.labelPlacement?.offsetY;
+    const anchorX = star.labelPlacement?.x - star.labelPlacement?.offsetX;
     const targetX = star.x + (old?.offsetX ?? preferredX);
-    const targetY = star.y + (old?.offsetY ?? saved?.offsetY ?? -h / 2);
+    const targetY = compact && Number.isFinite(anchorY)
+      ? anchorY - h / 2 : star.y + (old?.offsetY ?? saved?.offsetY ?? -h / 2);
     let best = -1, distance = Infinity;
     for (let i = 0; i < slots.length; i++) {
       const cell = slots[i];
@@ -209,26 +219,32 @@ export function followStarLabels(projected, previous, width, height, compact, ob
       const dy = cell.y + h / 2 - star.y;
       if (small.has(star.id) && old && cell.x === old.x && cell.y === old.y) {
         best = i;
-        // Keep the current cell unless a much shorter line is possible.
-        const lengthTo = r => Math.hypot(
-          Math.min(Math.abs(r.x - star.x), Math.abs(r.x + w - star.x)),
-          Math.max(0, r.y - star.y, star.y - r.y - h),
-        );
-        const currentLength = lengthTo(cell);
-        if (star.id !== activeId && currentLength > (compact ? 155 : 205)) {
-          let limit = currentLength - (compact ? 55 : 75);
-          for (let j = 0; j < slots.length; j++) {
-            const candidate = slots[j];
-            const length = lengthTo(candidate);
-            if (length >= limit || owners.some(o => o.condensed && o.rect.x === candidate.x && o.rect.y === candidate.y)) continue;
-            best = j;
-            limit = length;
+        if (!compact && !star.plan) {
+          const lengthTo = r => Math.hypot(
+            Math.min(Math.abs(r.x - star.x), Math.abs(r.x + w - star.x)),
+            Math.max(0, r.y - star.y, star.y - r.y - h),
+          );
+          const currentLength = lengthTo(cell);
+          if (star.id !== activeId && currentLength > 205) {
+            let limit = currentLength - 75;
+            for (let j = 0; j < slots.length; j++) {
+              const candidate = slots[j];
+              const length = lengthTo(candidate);
+              if (length >= limit || occupied.some(o => o.x === candidate.x && o.y === candidate.y)) continue;
+              best = j;
+              limit = length;
+            }
           }
         }
         break;
       }
       let d = dx * dx + dy * dy + .5 * ((cell.x - targetX) ** 2 + (cell.y - targetY) ** 2);
       if (saved && (cell.x + w / 2 < star.x) === (saved.side === 'left')) d *= .7;
+      // Check the entire text rectangle, including both ends of a long title.
+      const covers = (x, y) => x > cell.x - 8 && x < cell.x + w + 8 &&
+        y > cell.y - 8 && y < cell.y + h + 8;
+      if (projected.some(point => covers(point.x, point.y))) d += 20000;
+      if (compact && covers(anchorX, anchorY)) d += 20000;
       if (d < distance) { best = i; distance = d; }
     }
     const rect = best >= 0 ? slots.splice(best, 1)[0] : {

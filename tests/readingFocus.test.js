@@ -29,17 +29,25 @@ describe('chooseReadingStar', () => {
     assert.strictEqual(chooseReadingStar(labels, 0.5, 800, 600, null), 'a');
   });
 
-  test('breaks ties by slotIndex', () => {
+  test('within same depth chooses nearest to center', () => {
     const labels = [
-      { id: 'a', readAt: 0.5, slotIndex: 1, x: 100, y: 100, visibility: 1 },
-      { id: 'b', readAt: 0.5, slotIndex: 0, x: 200, y: 200, visibility: 1 }
+      { id: 'a', readAt: 0.5, slotIndex: 0, x: 800, y: 600, visibility: 1 },
+      { id: 'b', readAt: 0.5, slotIndex: 1, x: 400, y: 300, visibility: 1 }
     ];
     assert.strictEqual(chooseReadingStar(labels, 0.5, 800, 600, null), 'b');
   });
 
-  test('breaks ties by distance to center then id', () => {
+  test('breaks ties by slotIndex after center distance', () => {
     const labels = [
-      { id: 'b', readAt: 0.5, slotIndex: 0, x: 800, y: 600, visibility: 1 },
+      { id: 'a', readAt: 0.5, slotIndex: 1, x: 400, y: 300, visibility: 1 },
+      { id: 'b', readAt: 0.5, slotIndex: 0, x: 400, y: 300, visibility: 1 }
+    ];
+    assert.strictEqual(chooseReadingStar(labels, 0.5, 800, 600, null), 'b');
+  });
+
+  test('breaks final ties by id', () => {
+    const labels = [
+      { id: 'b', readAt: 0.5, slotIndex: 0, x: 400, y: 300, visibility: 1 },
       { id: 'a', readAt: 0.5, slotIndex: 0, x: 400, y: 300, visibility: 1 }
     ];
     assert.strictEqual(chooseReadingStar(labels, 0.5, 800, 600, null), 'a');

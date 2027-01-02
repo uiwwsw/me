@@ -29,7 +29,6 @@ import {
   readSkyObstacles,
   syncArticleStars,
   readingLight,
-  titleLight,
 } from "../utils/starVisibility.js";
 
 const ignoreRaycast = () => {};
@@ -398,26 +397,29 @@ export default function ArticleSky({
     }
     for (const [id, record] of connectorRefs.current) {
       const pinned = id === pointerLabel.current || id === keyboardLabel.current;
-      // A reversal can dim the star, but must not replay the title entrance backwards.
-      const baseReveal = pinned ? 1 : titleLight(record.item, viewProgress);
-      record.previous.reveal = Math.max(record.previous.reveal ?? 0, baseReveal, record.item.returning ? 1 : 0);
       const brightness = buffers.visibility[articleIndices.get(id)] || 0;
-      // Multiply callout alpha by distanceAlpha (skip for pinned/navigation)
       const distanceAlpha = pinned || navigation?.id === id ? 1 : record.previous.distanceAlpha ?? 1;
       const weight = readingWeight(record.item, viewProgress, pinned || navigation?.id === id || featured === id, compact);
       const target = weight * (featured && featured !== id && !pinned ? .76 : 1);
       const prior = record.previous.weight ?? target;
       record.previous.weight = reducedMotion || Math.abs(target-prior)<.001 ? target : prior+(target-prior)*(-Math.expm1(-9*delta));
-      const alpha = (pinned && brightness ? 1 : brightness) * uniforms.uOpacity.value * record.previous.reveal * distanceAlpha * record.previous.weight;
+      const titleWeight = Math.max(record.previous.weight * distanceAlpha, .7);
+      const alpha = (pinned && brightness ? 1 : brightness) * uniforms.uOpacity.value * titleWeight;
       const root = record.line.parentElement?.parentElement;
       if (record.featured !== (featured === id)) {
         record.featured = featured === id;
         root?.classList.toggle("is-reading-star", featured === id);
       }
-      if (root && record.alpha !== alpha) {
-        root.style.setProperty("--star-alpha", String(alpha));
-        root.style.visibility = alpha ? "visible" : "hidden";
-        record.alpha = alpha;
+      if (root) {
+        if (record.alpha !== alpha) {
+          root.style.setProperty("--star-alpha", String(alpha));
+          root.style.visibility = alpha ? "visible" : "hidden";
+          record.alpha = alpha;
+        }
+        if (record.lineAlpha !== distanceAlpha) {
+          record.line.style.opacity = String(distanceAlpha);
+          record.lineAlpha = distanceAlpha;
+        }
       }
     }
     // Repack on an actual crossing, even between normal layout ticks.
